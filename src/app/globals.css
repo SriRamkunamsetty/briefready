@@ -1,0 +1,264 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Every colour pair used for text is chosen for at least 4.5:1 contrast
+ * (checked again by axe in the end-to-end tests). Status is never shown by colour alone:
+ * each status also has an icon, a word, and a different line style on highlighted text.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f4ee;
+  --surface: #ffffff;
+  --ink: #1b1f24;
+  --muted: #475467;
+  --line: #cfccc0;
+  --accent: #0b5a5e;
+  --accent-ink: #ffffff;
+  --accent-soft: #e0f0f0;
+  --focus: #0b57d0;
+
+  --confirmed-fg: #14532d;
+  --confirmed-bg: #d9f2e3;
+  --confirmed-line: #2f855a;
+  --unclear-fg: #6b3f00;
+  --unclear-bg: #fff0c2;
+  --unclear-line: #b7791f;
+  --missing-fg: #334155;
+  --missing-bg: #e6ebf1;
+  --missing-line: #64748b;
+  --review-fg: #7f1d2d;
+  --review-bg: #fde1e6;
+  --review-line: #b4233a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121518;
+    --surface: #1b1f23;
+    --ink: #e9ebee;
+    --muted: #aeb6c1;
+    --line: #363d45;
+    --accent: #6fd0d5;
+    --accent-ink: #052a2c;
+    --accent-soft: #0f3a3d;
+    --focus: #8ab4f8;
+
+    --confirmed-fg: #aee9c4;
+    --confirmed-bg: #163a27;
+    --confirmed-line: #49a873;
+    --unclear-fg: #ffdc92;
+    --unclear-bg: #3b2c08;
+    --unclear-line: #d19f33;
+    --missing-fg: #cdd6e1;
+    --missing-bg: #262d36;
+    --missing-line: #8592a1;
+    --review-fg: #ffb8c3;
+    --review-bg: #43151d;
+    --review-line: #e0657a;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Noto Sans',
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Focus must be obvious and never hidden behind another element (WCAG 2.4.7, 2.4.11). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:target,
+[tabindex='-1']:focus {
+  scroll-margin-top: 1rem;
+  outline-offset: 4px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 0.5rem;
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 1.1rem 1.25rem;
+}
+
+/* Buttons: at least 44px tall, well above the 24px minimum target size (WCAG 2.5.8). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 0.6rem;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.btn-small {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.925rem;
+}
+
+.field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1.5px solid var(--muted);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.45rem;
+  border-radius: 999px;
+  border: 1.5px solid;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.badge-confirmed {
+  color: var(--confirmed-fg);
+  background: var(--confirmed-bg);
+  border-color: var(--confirmed-line);
+}
+.badge-unclear {
+  color: var(--unclear-fg);
+  background: var(--unclear-bg);
+  border-color: var(--unclear-line);
+}
+.badge-missing {
+  color: var(--missing-fg);
+  background: var(--missing-bg);
+  border-color: var(--missing-line);
+}
+.badge-needs_review {
+  color: var(--review-fg);
+  background: var(--review-bg);
+  border-color: var(--review-line);
+}
+
+/* Highlights in the request text: each kind also differs in line style. */
+.mark {
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0.05rem 0.1rem;
+  scroll-margin-top: 4rem;
+}
+.mark-confirmed {
+  background: var(--confirmed-bg);
+  border-bottom: 2px solid var(--confirmed-line);
+}
+.mark-unclear {
+  background: var(--unclear-bg);
+  text-decoration: underline wavy var(--unclear-line) 1.5px;
+  text-underline-offset: 3px;
+}
+.mark-vague {
+  background: var(--unclear-bg);
+  border-bottom: 2px dotted var(--unclear-line);
+}
+.mark-needs_review {
+  background: var(--review-bg);
+  border-bottom: 2px double var(--review-line);
+}
+.mark-flash {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.quote {
+  margin: 0.35rem 0 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+@media (forced-colors: active) {
+  .badge,
+  .mark {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

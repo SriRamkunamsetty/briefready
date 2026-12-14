@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint (zero warnings)
+        run: npm run lint
+      - name: Format check
+        run: npm run format:check
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit and component tests with coverage gate
+        run: npm run test:coverage
+      - name: Evaluation on the synthetic labelled set (rule check; fails on any wrongly Confirmed item)
+        run: npm run eval
+      - name: Dependency audit (production, high severity)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build
+        run: npm run build
+      - name: Install browser for end-to-end tests
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end and accessibility tests
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
