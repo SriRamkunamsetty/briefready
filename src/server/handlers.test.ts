@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest';
+import { EXAMPLE_MODEL_OUTPUT, EXAMPLE_REQUEST } from '@/domain/fixtures';
+import { MAX_REPLY_CHARS, MAX_REQUEST_CHARS } from '@/domain/schema';
+import { handleAnalyze, handleReply, type Deps } from './handlers';
+import { clientKey, createRateLimiter } from './limits';
+import { loadConfig } from './config';
+
+function deps(overrides: Partial<Deps> = {}): Deps {
+  return {
+    client: { generateJson: async () => JSON.stringify(EXAMPLE_MODEL_OUTPUT) },
+    limiter: createRateLimiter(100),
+    ...overrides,
+  };
+}
+
+function post(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request('http://localhost/api/analyze', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+}
+
+describe('POST /api/analyze', () => {
+  it('returns the analysis and forbids caching', async () => {
+    const response = await handleAnalyze(post({ text: EXAMPLE_REQUEST }), deps());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const { analysis } = await response.json();
+    expect(analysis.mode).toBe('ai');
+    expect(analysis.counts.confirmed).toBe(1);
+  });
+
+  it('still works with no AI configured', async () => {
+    const response = await handleAnalyze(post({ text: EXAMPLE_REQUEST }), deps({ client: null }));
+    expect((await response.json()).analysis.mode).toBe('rules-only');
+  });
+
+  it.each([
+    [
+      'wrong content type',
+      () => post('x', { 'content-type': 'text/plain' }),
+      415,
+      'unsupported_media_type',
+    ],
+    [
+      'cross-site request',
+      () => post({ text: 'a' }, { 'sec-fetch-site': 'cross-site' }),
+      403,
+      'forbidden',
+    ],
+    ['invalid JSON', () => post('{nope'), 400, 'invalid_json'],
+    ['missing text', () => post({}), 400, 'invalid_request'],
+    ['blank text', () => post({ text: '   ' }), 400, 'invalid_request'],
+    [
+      'text too long',
+      () => post({ text: 'a'.repeat(MAX_REQUEST_CHARS + 1) }),
+      400,
+      'invalid_request',
+    ],
+    ['body too large', () => post({ text: 'a', pad: 'x'.repeat(50_000) }), 413, 'too_large'],
+  ])('rejects %s', async (_name, make, status, code) => {
+    const response = await handleAnalyze(make(), deps());
+    expect(response.status).toBe(status);
+    expect((await response.json()).error.code).toBe(code);
+  });
+
+  it('accepts exactly the maximum length', async () => {
+    const response = await handleAnalyze(
+      post({ text: 'a'.repeat(MAX_REQUEST_CHARS) }),
+      deps({ client: null }),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('rate limits per client with a Retry-After header', async () => {
+    const limited = deps({ limiter: createRateLimiter(2) });
+    const headers = { 'x-forwarded-for': '203.0.113.7, 10.0.0.1' };
+    for (let i = 0; i < 2; i += 1) {
+      expect((await handleAnalyze(post({ text: 'a website' }, headers), limited)).status).toBe(200);
+    }
+    const blocked = await handleAnalyze(post({ text: 'a website' }, headers), limited);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    const other = await handleAnalyze(
+      post({ text: 'a website' }, { 'x-forwarded-for': '198.51.100.1' }),
+      limited,
+    );
+    expect(other.status).toBe(200);
+  });
+
+  it('never echoes the submitted text in an error', async () => {
+    const secret = 'my-private-project-name';
+    const response = await handleAnalyze(post({ text: secret, extra: 'x'.repeat(50_000) }), deps());
+    expect(JSON.stringify(await response.json())).not.toContain(secret);
+  });
+});
+
+describe('POST /api/reply', () => {
+  const body = {
+    request: EXAMPLE_REQUEST,
+    reply: 'We need it by 20 December.',
+    openFields: [{ id: 'deadline', label: 'Deadline' }],
+  };
+  const answer = JSON.stringify({
+    proposals: [{ fieldId: 'deadline', sourceQuote: 'by 20 December', value: 'By 20 December' }],
+  });
+
+  it('returns verified proposals', async () => {
+    const response = await handleReply(
+      post(body),
+      deps({ client: { generateJson: async () => answer } }),
+    );
+    const result = await response.json();
+    expect(response.status).toBe(200);
+    expect(result.proposals[0]).toMatchObject({ fieldId: 'deadline', quote: 'by 20 December' });
+  });
+
+  it.each([
+    ['unknown field id', { ...body, openFields: [{ id: 'colour', label: 'Colour' }] }],
+    ['missing reply', { request: EXAMPLE_REQUEST, openFields: [] }],
+    ['reply too long', { ...body, reply: 'a'.repeat(MAX_REPLY_CHARS + 1) }],
+  ])('rejects %s', async (_name, payload) => {
+    const response = await handleReply(post(payload), deps());
+    expect(response.status).toBe(400);
+  });
+
+  it('rejects a blank reply', async () => {
+    expect((await handleReply(post({ ...body, reply: '  ' }), deps())).status).toBe(400);
+  });
+});
+
+describe('rate limiter and config', () => {
+  it('resets after the window', () => {
+    let time = 0;
+    const limiter = createRateLimiter(1, 1000, () => time);
+    expect(limiter.check('a').allowed).toBe(true);
+    expect(limiter.check('a')).toEqual({ allowed: false, retryAfterSeconds: 1 });
+    time = 1001;
+    expect(limiter.check('a').allowed).toBe(true);
+  });
+
+  it('bounds its memory', () => {
+    let time = 0;
+    const limiter = createRateLimiter(1, 1000, () => time);
+    for (let i = 0; i < 5100; i += 1) limiter.check(`k${i}`);
+    time = 2000;
+    expect(limiter.check('fresh').allowed).toBe(true);
+  });
+
+  it('derives the client key from proxy headers', () => {
+    expect(clientKey(new Headers({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }))).toBe('1.2.3.4');
+    expect(clientKey(new Headers({ 'x-real-ip': '9.9.9.9' }))).toBe('9.9.9.9');
+    expect(clientKey(new Headers())).toBe('unknown');
+  });
+
+  it('loads configuration with safe defaults', () => {
+    expect(loadConfig({})).toMatchObject({
+      apiKey: null,
+      model: 'gemini-flash-latest',
+      schemaStyle: 'auto',
+      rateLimitPerMinute: 20,
+      timeoutMs: 20000,
+    });
+    expect(
+      loadConfig({
+        GEMINI_API_KEY: ' k ',
+        GEMINI_MODEL: 'm',
+        GEMINI_API_BASE: 'http://x/v1/',
+        GEMINI_SCHEMA_STYLE: 'legacy',
+        RATE_LIMIT_PER_MINUTE: '-5',
+        GEMINI_TIMEOUT_MS: 'abc',
+      }),
+    ).toMatchObject({
+      apiKey: 'k',
+      model: 'm',
+      apiBase: 'http://x/v1',
+      schemaStyle: 'legacy',
+      rateLimitPerMinute: 20,
+      timeoutMs: 20000,
+    });
+    expect(loadConfig({ GEMINI_API_KEY: '   ' }).apiKey).toBeNull();
+  });
+});
