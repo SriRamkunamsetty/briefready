@@ -9,7 +9,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { SiteFooter } from '@/ui/components/SiteFooter';
-import { SiteHeader } from '@/ui/components/SiteHeader';
+import { SiteHeader, type HeaderUser } from '@/ui/components/SiteHeader';
 import { StatusBadge } from '@/ui/evidence/StatusBadge';
 import { HeroPreview } from './HeroPreview';
 import { buildExampleAnalysis, EXAMPLE_REQUEST } from './example';
@@ -50,14 +50,14 @@ const PRINCIPLES = [
   },
 ] as const;
 
-export function Landing() {
+export function Landing({ user = null }: { user?: HeaderUser | null }) {
   const analysis = buildExampleAnalysis();
   return (
     <>
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
-      <SiteHeader current="home" />
+      <SiteHeader current="home" user={user} />
       <main id="main" className="page-enter">
         <section className="hero-glow">
           <div className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:pt-24">

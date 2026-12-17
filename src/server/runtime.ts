@@ -1,3 +1,4 @@
+import { createRevocationStore, loadAuthConfig } from './auth';
 import { loadConfig } from './config';
 import { createDiagnostics } from './diagnostics';
 import { createGeminiClient } from './gemini';
@@ -18,6 +19,8 @@ export function getDeps(): Deps {
       client: config.apiKey === null ? null : diagnostics.wrap(createGeminiClient(config)),
       limiter: createRateLimiter(config.rateLimitPerMinute),
       diagnostics,
+      auth: loadAuthConfig(),
+      revoked: createRevocationStore(),
     };
   }
   return cached;

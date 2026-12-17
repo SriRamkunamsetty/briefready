@@ -2,6 +2,7 @@ import type { Analysis } from '@/domain/analysis';
 import { canonicalize } from '@/domain/normalize';
 import { createShield, type Redaction } from '@/domain/redact';
 import type { OpenField, ReplyResponse } from '@/domain/reply';
+import { getCsrfToken } from '@/ui/auth/csrf';
 
 export class ApiError extends Error {
   constructor(
@@ -18,9 +19,13 @@ export class ApiError extends Error {
 async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
+    const csrf = await getCsrfToken();
     response = await fetch(path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        'x-csrf-token': csrf,
+      },
       body: JSON.stringify(body),
       signal:
         signal === undefined

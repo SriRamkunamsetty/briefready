@@ -1,7 +1,12 @@
+import { randomBytes, scryptSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 const APP_PORT = 3100;
 const MOCK_PORT = 4010;
+const E2E_SECRET = randomBytes(32).toString('hex');
+const E2E_SALT = randomBytes(16).toString('hex');
+const E2E_DEMO_PASS = randomBytes(12).toString('hex');
+const E2E_HASH = `scrypt$${E2E_SALT}$${scryptSync(E2E_DEMO_PASS, Buffer.from(E2E_SALT, 'hex'), 64).toString('hex')}`;
 
 // Playwright loads this file by default export (config-file exception).
 export default defineConfig({
@@ -38,6 +43,10 @@ export default defineConfig({
         GEMINI_API_KEY: 'test-key',
         GEMINI_API_BASE: `http://127.0.0.1:${MOCK_PORT}/v1beta`,
         RATE_LIMIT_PER_MINUTE: '1000',
+        AUTH_SESSION_SECRET: E2E_SECRET,
+        DEMO_AUTH_EMAIL: 'demo@example.com',
+        DEMO_AUTH_PASSWORD_HASH: E2E_HASH,
+        DEMO_LOGIN_ENABLED: 'true',
       },
     },
   ],

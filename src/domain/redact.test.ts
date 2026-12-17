@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAnalysis } from './analysis';
 import { EXAMPLE_MODEL_OUTPUT } from './fixtures';
 import { buildProposals, ruleProposals } from './reply';
-import { createShield, describeFound, findSensitive } from './redact';
+import { createShield, describeFound, findSensitive, maskEmail } from './redact';
 
 function kinds(text: string): string[] {
   return findSensitive(text).map((hit) => `${hit.kind}:${text.slice(hit.start, hit.end)}`);
@@ -165,5 +165,13 @@ describe('describeFound', () => {
     expect(describeFound(one)).toBe('1 email address');
     const many = shield.mask('a@b.com c@d.com 98765 43210 and PAN ABCDE1234F').found;
     expect(describeFound(many)).toBe('2 email addresses, 1 phone number and 1 ID number');
+  });
+});
+
+describe('maskEmail', () => {
+  it('masks the local part for safe UI display', () => {
+    expect(maskEmail('mohansriramkunamsetty@gmail.com')).toBe('mo***@gmail.com');
+    expect(maskEmail('a@b.com')).toBe('a***@b.com');
+    expect(maskEmail('not-an-email')).toBe('***');
   });
 });

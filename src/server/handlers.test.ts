@@ -1,24 +1,57 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_MODEL_OUTPUT, EXAMPLE_REQUEST } from '@/domain/fixtures';
 import { MAX_REPLY_CHARS, MAX_REQUEST_CHARS } from '@/domain/schema';
-import { handleAnalyze, handleHealth, handleReply, type Deps } from './handlers';
+import { createRevocationStore, createSessionToken, generateCsrfToken, hashPassword } from './auth';
+import {
+  handleAnalyze,
+  handleCsrf,
+  handleDemoLogin,
+  handleHealth,
+  handleLogin,
+  handleLogout,
+  handleReply,
+  handleSession,
+  type Deps,
+} from './handlers';
 import { createDiagnostics } from './diagnostics';
 import { clientKey, createRateLimiter } from './limits';
 import { loadConfig } from './config';
+
+const TEST_SECRET = 'test-session-secret-0123456789abcdef0123456789abcdef';
+const TEST_EMAIL = 'demo@example.com';
+const TEST_PASSWORD = 'demo-test-password-123';
+const TEST_HASH = hashPassword(TEST_PASSWORD);
+const TEST_CSRF = generateCsrfToken();
 
 function deps(overrides: Partial<Deps> = {}): Deps {
   return {
     client: { generateJson: async () => JSON.stringify(EXAMPLE_MODEL_OUTPUT) },
     limiter: createRateLimiter(100),
     diagnostics: createDiagnostics({ model: 'test-model', configured: true, log: () => undefined }),
+    auth: {
+      sessionSecret: TEST_SECRET,
+      demoEmail: TEST_EMAIL,
+      demoPasswordHash: TEST_HASH,
+      demoLoginEnabled: true,
+    },
+    revoked: createRevocationStore(),
     ...overrides,
   };
 }
 
-function post(body: unknown, headers: Record<string, string> = {}): Request {
+function authCookieHeader(secret = TEST_SECRET, csrf = TEST_CSRF): Record<string, string> {
+  const { token } = createSessionToken(TEST_EMAIL, secret);
+  return {
+    cookie: `briefready_session=${encodeURIComponent(token)}; briefready_csrf=${encodeURIComponent(csrf)}`,
+    'x-csrf-token': csrf,
+  };
+}
+
+function post(body: unknown, headers: Record<string, string> = {}, withAuth = true): Request {
+  const authHeaders = withAuth ? authCookieHeader() : {};
   return new Request('http://localhost/api/analyze', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', ...authHeaders, ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 }
@@ -36,6 +69,24 @@ describe('POST /api/analyze', () => {
   it('still works with no AI configured', async () => {
     const response = await handleAnalyze(post({ text: EXAMPLE_REQUEST }), deps({ client: null }));
     expect((await response.json()).analysis.mode).toBe('rules-only');
+  });
+
+  it('rejects unauthenticated or missing-CSRF requests', async () => {
+    const noAuth = await handleAnalyze(
+      post(
+        { text: EXAMPLE_REQUEST },
+        { cookie: `briefready_csrf=${TEST_CSRF}`, 'x-csrf-token': TEST_CSRF },
+        false,
+      ),
+      deps(),
+    );
+    expect(noAuth.status).toBe(401);
+
+    const noCsrf = await handleAnalyze(
+      post({ text: EXAMPLE_REQUEST }, { 'x-csrf-token': '' }),
+      deps(),
+    );
+    expect(noCsrf.status).toBe(403);
   });
 
   it.each([
@@ -118,6 +169,14 @@ describe('POST /api/reply', () => {
     expect(result.proposals[0]).toMatchObject({ fieldId: 'deadline', quote: 'by 20 December' });
   });
 
+  it('requires authentication', async () => {
+    const unauthed = await handleReply(
+      post(body, { cookie: `briefready_csrf=${TEST_CSRF}`, 'x-csrf-token': TEST_CSRF }, false),
+      deps(),
+    );
+    expect(unauthed.status).toBe(401);
+  });
+
   it.each([
     ['unknown field id', { ...body, openFields: [{ id: 'colour', label: 'Colour' }] }],
     ['missing reply', { request: EXAMPLE_REQUEST, openFields: [] }],
@@ -129,6 +188,98 @@ describe('POST /api/reply', () => {
 
   it('rejects a blank reply', async () => {
     expect((await handleReply(post({ ...body, reply: '  ' }), deps())).status).toBe(400);
+  });
+});
+
+describe('auth endpoints', () => {
+  const csrfHeaders = {
+    cookie: `briefready_csrf=${TEST_CSRF}`,
+    'x-csrf-token': TEST_CSRF,
+  };
+
+  it('issues CSRF tokens and reports session state', async () => {
+    const csrfRes = handleCsrf(new Request('http://localhost/api/auth/csrf'), deps());
+    expect(csrfRes.status).toBe(200);
+    expect(csrfRes.headers.get('set-cookie')).toContain('briefready_csrf=');
+
+    const anonRes = handleSession(new Request('http://localhost/api/auth/session'), deps());
+    expect(await anonRes.json()).toEqual({
+      authenticated: false,
+      user: null,
+      demoAvailable: true,
+    });
+  });
+
+  it('authenticates valid credentials, supports 1-click demo login, and revokes on logout', async () => {
+    const d = deps();
+    const bad = await handleLogin(
+      post({ email: TEST_EMAIL, password: 'wrong' }, csrfHeaders, false),
+      d,
+    );
+    expect(bad.status).toBe(401);
+
+    const ok = await handleLogin(
+      post({ email: TEST_EMAIL, password: TEST_PASSWORD }, csrfHeaders, false),
+      d,
+    );
+    expect(ok.status).toBe(200);
+    const setCookie = ok.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('briefready_session=');
+    expect(setCookie).toContain('HttpOnly');
+    const sessionCookie = setCookie.split(';')[0];
+
+    const demoOk = await handleDemoLogin(
+      new Request('http://localhost/api/auth/demo', { method: 'POST', headers: csrfHeaders }),
+      d,
+    );
+    expect(demoOk.status).toBe(200);
+
+    const sessionRes = handleSession(
+      new Request('http://localhost/api/auth/session', { headers: { cookie: sessionCookie } }),
+      d,
+    );
+    expect(await sessionRes.json()).toMatchObject({
+      authenticated: true,
+      user: { maskedEmail: 'de***@example.com' },
+    });
+
+    const logoutRes = handleLogout(
+      new Request('http://localhost/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          cookie: `${sessionCookie}; briefready_csrf=${TEST_CSRF}`,
+          'x-csrf-token': TEST_CSRF,
+        },
+      }),
+      d,
+    );
+    expect(logoutRes.status).toBe(200);
+
+    // Revoked session cookie can no longer call /api/analyze.
+    const afterLogout = await handleAnalyze(
+      post(
+        { text: EXAMPLE_REQUEST },
+        { cookie: `${sessionCookie}; briefready_csrf=${TEST_CSRF}`, 'x-csrf-token': TEST_CSRF },
+        false,
+      ),
+      d,
+    );
+    expect(afterLogout.status).toBe(401);
+  });
+
+  it('rejects demo login when disabled', async () => {
+    const res = await handleDemoLogin(
+      new Request('http://localhost/api/auth/demo', { method: 'POST', headers: csrfHeaders }),
+      deps({
+        auth: {
+          sessionSecret: TEST_SECRET,
+          demoEmail: TEST_EMAIL,
+          demoPasswordHash: TEST_HASH,
+          demoLoginEnabled: false,
+        },
+      }),
+    );
+    expect(res.status).toBe(403);
   });
 });
 

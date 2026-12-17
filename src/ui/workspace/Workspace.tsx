@@ -26,7 +26,7 @@ import { ReplyLoop } from '@/ui/client-reply/ReplyLoop';
 import { Notices } from '@/ui/components/Notices';
 import { ShieldNote } from '@/ui/components/ShieldNote';
 import { SiteFooter } from '@/ui/components/SiteFooter';
-import { SiteHeader } from '@/ui/components/SiteHeader';
+import { SiteHeader, type HeaderUser } from '@/ui/components/SiteHeader';
 import { Tabs, type TabDef } from '@/ui/components/Tabs';
 import { EvidencePanel } from '@/ui/evidence/EvidencePanel';
 import { HighlightedRequest, revealInRequest } from '@/ui/evidence/HighlightedRequest';
@@ -68,7 +68,7 @@ function afterPaint(callback: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(callback));
 }
 
-export function Workspace() {
+export function Workspace({ user = null }: { user?: HeaderUser | null }) {
   const [text, setText] = useState('');
   const [rulesOnly, setRulesOnly] = useState(false);
   /** The mode the current results were produced in; later toggling must not change the privacy promise. */
@@ -393,7 +393,15 @@ export function Workspace() {
       <div role="status" aria-live="polite" className="sr-only" data-testid="live-region">
         {announcement}
       </div>
-      <SiteHeader current="workspace" />
+      <SiteHeader
+        current="workspace"
+        user={user}
+        onSignOut={() => {
+          setText('');
+          setAnalysis(null);
+          setFields([]);
+        }}
+      />
 
       <main
         id="main"
@@ -556,7 +564,7 @@ export function Workspace() {
                   <HighlightedRequest analysis={analysis} />
                 </section>
 
-                <div className={`${pane === 'results' ? 'block' : 'hidden'} lg:block`}>
+                <div className={`min-w-0 ${pane === 'results' ? 'block' : 'hidden'} lg:block`}>
                   <Tabs tabs={tabs} active={tab} onChange={setTab} label="Review sections" />
                 </div>
               </div>

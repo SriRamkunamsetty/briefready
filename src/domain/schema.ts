@@ -104,3 +104,8 @@ export const replyRequestSchema = z.object({
     .array(z.object({ id: briefFieldIdSchema, label: z.string().max(80) }))
     .max(BRIEF_FIELD_IDS.length),
 });
+
+export const loginRequestSchema = z.object({
+  email: z.string().trim().min(3).max(254),
+  password: z.string().min(1).max(128),
+});

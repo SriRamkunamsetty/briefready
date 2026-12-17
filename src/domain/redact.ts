@@ -251,6 +251,16 @@ export function createShield(): Shield {
   };
 }
 
+/** Masks an email address for UI labels (e.g. "mohan@gmail.com" -> "mo***@gmail.com"). */
+export function maskEmail(email: string): string {
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
 /** "1 email address and 2 phone numbers" — for the interface. Empty string when nothing was found. */
 export function describeFound(found: Redaction[]): string {
   const totals = new Map<RedactionKind, number>();

@@ -7,6 +7,14 @@ const INJECTION =
 
 const requestBox = (page: Page) => page.getByLabel('Project request', { exact: true });
 
+async function openWorkspace(page: Page) {
+  await page.goto('/workspace');
+  if (page.url().includes('/login')) {
+    await page.getByTestId('demo-login-button').click();
+    await expect(page).toHaveURL(/\/workspace$/);
+  }
+}
+
 async function review(page: Page, text: string) {
   await requestBox(page).fill(text);
   await page.getByRole('button', { name: 'Analyse brief' }).click();
@@ -58,10 +66,34 @@ test.describe('landing page', () => {
       .getByRole('link', { name: 'Analyse a project brief' })
       .first()
       .click();
+    await expect(page).toHaveURL(/\/login\?next=(%2F|\/)workspace$/);
+    await page.getByTestId('demo-login-button').click();
     await expect(page).toHaveURL(/\/workspace$/);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Paste one project request',
     );
+  });
+
+  test('authentication: login gate, invalid credentials, demo sign-in, and sign-out', async ({
+    page,
+  }) => {
+    await page.goto('/workspace');
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId('demo-masked-email')).toHaveText('de***@example.com');
+
+    await page.getByLabel('Email address').fill('demo@example.com');
+    await page.getByLabel('Password').fill('wrong-password');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByTestId('login-error')).toHaveText('Invalid email or password.');
+
+    await page.getByTestId('demo-login-button').click();
+    await expect(page).toHaveURL(/\/workspace$/);
+    await expect(page.getByTestId('header-user')).toHaveText('de***@example.com');
+
+    await page.getByTestId('logout-button').click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto('/workspace');
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test('"See how it works" jumps to the explanation', async ({ page }) => {
@@ -83,7 +115,7 @@ test.describe('landing page', () => {
 
 test.describe('core workflow', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
   });
 
   test('paste, review, see quoted evidence, edit the brief and copy the questions', async ({
@@ -123,7 +155,9 @@ test.describe('core workflow', () => {
     await page.getByRole('button', { name: 'Copy all questions' }).click();
     await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copied).toBe(await page.getByTestId('questions-text').inputValue());
+    expect(copied.replace(/\r\n/g, '\n')).toBe(
+      await page.getByTestId('questions-text').inputValue(),
+    );
     expect(copied).toContain('1. ');
   });
 
@@ -236,7 +270,7 @@ test.describe('core workflow', () => {
 
 test.describe('analysis stages', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
   });
 
   test('stages reflect real progress: later stages are not done while the server works', async ({
@@ -290,7 +324,7 @@ test.describe('privacy shield', () => {
     'Build a modern website quickly. Contact Asha at asha@example.com or 98765 43210. Budget Rs 20,000.';
 
   test.beforeEach(async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
   });
 
   test('shows what it found while typing, and is on by default', async ({ page }) => {
@@ -388,7 +422,7 @@ test.describe('draft saving', () => {
     page.evaluate(() => window.localStorage.getItem('briefready.draft.v1'));
 
   test('saves nothing by default', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await requestBox(page).fill('A private request');
     await page.reload();
     expect(await draftKey(page)).toBeNull();
@@ -398,7 +432,7 @@ test.describe('draft saving', () => {
   test('keeps a draft on this device only when switched on, and deletes it when switched off', async ({
     page,
   }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.getByRole('checkbox', { name: /Keep a draft on this device/ }).check();
     await requestBox(page).fill('Build a bakery website');
     await page.reload();
@@ -417,7 +451,7 @@ const CLASH =
 
 test.describe('contradictions and product references', () => {
   test('shows both budgets, refuses to confirm either and asks which applies', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, CLASH);
 
     const conflict = page.getByTestId('conflict');
@@ -434,7 +468,7 @@ test.describe('contradictions and product references', () => {
   });
 
   test('"Show both in request" highlights both quotes', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, CLASH);
     await page.getByRole('button', { name: /Show both in request/ }).click();
     const request = page.getByTestId('highlighted-request');
@@ -443,7 +477,7 @@ test.describe('contradictions and product references', () => {
   });
 
   test('flags "like Swiggy" and asks which screens and features are wanted', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, CLASH);
     await expect(page.getByTestId('vague-terms')).toContainText('like Swiggy');
     await openTab(page, 'Questions');
@@ -453,13 +487,13 @@ test.describe('contradictions and product references', () => {
   });
 
   test('a request with one budget shows no contradictions', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, 'We need a website. Our budget is Rs 30,000.');
     await expect(page.getByTestId('conflict')).toHaveCount(0);
   });
 
   test('accessibility of the contradictions section', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, CLASH);
     await scan(page);
   });
@@ -472,7 +506,7 @@ test.describe('scope-change tracking', () => {
   test('shows what the revised request added and warns that budget and deadline did not move', async ({
     page,
   }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, V1);
     await openTab(page, 'Changes');
     await page
@@ -490,7 +524,7 @@ test.describe('scope-change tracking', () => {
   });
 
   test('quotes the old and the new value when the budget changes', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, V1);
     await openTab(page, 'Changes');
     await page.getByLabel('Revised request').fill(V1.replace('Rs 30,000', 'Rs 45,000'));
@@ -502,7 +536,7 @@ test.describe('scope-change tracking', () => {
   });
 
   test('says so when the revised request is identical', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, V1);
     await openTab(page, 'Changes');
     await page.getByRole('button', { name: 'Start from the current request' }).click();
@@ -511,7 +545,7 @@ test.describe('scope-change tracking', () => {
   });
 
   test('the revised request can become the current review and brief', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.getByRole('checkbox', { name: /Rules-only mode/ }).check();
     await review(page, V1);
     await openTab(page, 'Changes');
@@ -526,7 +560,7 @@ test.describe('scope-change tracking', () => {
   });
 
   test('works in rules-only mode with no network request', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.getByRole('checkbox', { name: /Rules-only mode/ }).check();
     const calls: string[] = [];
     page.on('request', (request) => {
@@ -541,7 +575,7 @@ test.describe('scope-change tracking', () => {
   });
 
   test('accessibility of the Changes tab with results', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, V1);
     await openTab(page, 'Changes');
     await scan(page);
@@ -554,7 +588,7 @@ test.describe('scope-change tracking', () => {
 
 test.describe('readiness and printing', () => {
   test('a one-line request is not ready and names what blocks it', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, SHORT);
     const banner = page.getByTestId('readiness');
     await expect(banner).toHaveAttribute('data-level', 'not-ready');
@@ -563,7 +597,7 @@ test.describe('readiness and printing', () => {
   });
 
   test('a fully specified request in rules-only mode is ready to quote', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.getByRole('checkbox', { name: /Rules-only mode/ }).check();
     await review(
       page,
@@ -573,7 +607,7 @@ test.describe('readiness and printing', () => {
   });
 
   test('print view shows only the brief', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.getByRole('checkbox', { name: /Rules-only mode/ }).check();
     await review(page, V1);
     await openTab(page, 'Brief');
@@ -588,7 +622,7 @@ test.describe('readiness and printing', () => {
   });
 
   test('accessibility of the readiness banner', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, V1);
     await scan(page);
   });
@@ -596,7 +630,7 @@ test.describe('readiness and printing', () => {
 
 test.describe('client reply loop', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
   });
 
   test('verified suggestions need approval; an invented one is refused', async ({ page }) => {
@@ -704,7 +738,7 @@ test.describe('client reply loop', () => {
 
 test.describe('modes and failure handling', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
   });
 
   test('rules-only mode makes no network request to the app or the AI', async ({ page }) => {
@@ -759,13 +793,23 @@ test.describe('quality bars', () => {
     }
   });
 
-  test('the API refuses cross-type and oversized input', async ({ request }) => {
-    const wrongType = await request.post('/api/analyze', {
-      headers: { 'content-type': 'text/plain' },
+  test('the API refuses cross-type, unauthenticated, and oversized input', async ({ page }) => {
+    const anonRes = await page.request.post('/api/analyze', { data: { text: 'hello' } });
+    expect(anonRes.status()).toBe(403);
+
+    await openWorkspace(page);
+    const csrfRes = await page.request.get('/api/auth/csrf');
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+
+    const wrongType = await page.request.post('/api/analyze', {
+      headers: { 'content-type': 'text/plain', 'x-csrf-token': csrfToken },
       data: 'hello',
     });
     expect(wrongType.status()).toBe(415);
-    const tooLong = await request.post('/api/analyze', { data: { text: 'a'.repeat(8001) } });
+    const tooLong = await page.request.post('/api/analyze', {
+      headers: { 'x-csrf-token': csrfToken },
+      data: { text: 'a'.repeat(8001) },
+    });
     expect(tooLong.status()).toBe(400);
   });
 
@@ -773,7 +817,7 @@ test.describe('quality bars', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto('/workspace');
+    await openWorkspace(page);
     const overflow = () =>
       page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -803,7 +847,7 @@ test.describe('quality bars', () => {
   test('keyboard: the skip link is first and the whole flow works without a mouse', async ({
     page,
   }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
     await requestBox(page).fill(SHORT);
@@ -814,7 +858,7 @@ test.describe('quality bars', () => {
   });
 
   test('announces the result to screen readers', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, SHORT);
     await expect(page.getByTestId('live-region')).toContainText(
       '1 confirmed, 2 unclear, 7 missing',
@@ -828,20 +872,25 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
     await scan(page);
   });
 
+  test('login page', async ({ page }) => {
+    await page.goto('/login');
+    await scan(page);
+  });
+
   test('empty workspace', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await scan(page);
   });
 
   test('error state', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.getByRole('button', { name: 'Analyse brief' }).click();
     await expect(page.getByText('Paste a project request first.')).toBeVisible();
     await scan(page);
   });
 
   test('analysing state', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await page.route('**/api/analyze', () => new Promise(() => undefined));
     await requestBox(page).fill(SHORT);
     await page.getByRole('button', { name: 'Analyse brief' }).click();
@@ -851,7 +900,7 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 
   for (const tab of ['Evidence', 'Brief', 'Questions', 'Client reply']) {
     test(`results: ${tab} tab`, async ({ page }) => {
-      await page.goto('/workspace');
+      await openWorkspace(page);
       await review(page, SHORT);
       await openTab(page, tab);
       if (tab === 'Brief') await page.locator('#brief-budget').fill('Rs 30,000');
@@ -860,7 +909,7 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
   }
 
   test('reply results state', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, SHORT);
     await openTab(page, 'Client reply');
     await page.getByLabel(/Client.s reply/).fill('We need it by 20 December.');
@@ -875,7 +924,7 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
   });
 
   test('warning states (injection and AI fallback)', async ({ page }) => {
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, INJECTION);
     await scan(page);
     await page.reload();
@@ -885,7 +934,7 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 
   test('mobile layout: results and source panes', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, SHORT);
     await scan(page);
     await page.getByRole('button', { name: 'Request', exact: true }).click();
@@ -894,7 +943,7 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 
   test('tablet layout', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/workspace');
+    await openWorkspace(page);
     await review(page, SHORT);
     await scan(page);
   });
