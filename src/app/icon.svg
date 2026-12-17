@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- BriefReady brand icon: edit colors or paths here to customize the app & tab logo -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6653b8" />
+      <stop offset="100%" stop-color="#4f3fa0" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="9" fill="url(#bg)" />
+  <path
+    d="M8.5 9.5h10M8.5 14.5h14M8.5 19.5h7"
+    stroke="#ffffff"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <circle cx="22.5" cy="22.5" r="6" fill="#ffffff" />
+  <path
+    d="M19.7 22.6l1.9 1.9 3.6-4"
+    fill="none"
+    stroke="#0f6b3c"
+    stroke-width="2.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
