@@ -201,6 +201,14 @@ test.describe('core workflow', () => {
   });
 
   test('the short and messy examples load into the box', async ({ page }) => {
+    await page.getByRole('button', { name: 'Insert short example' }).click();
+    const picker = page.getByTestId('example-picker');
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('listitem')).toHaveCount(7);
+    await picker.getByRole('button', { name: /Short & vague/ }).click();
+    await expect(picker).toBeHidden();
+    await expect(requestBox(page)).toHaveValue(SHORT);
+
     await page.getByRole('button', { name: 'Insert messy chat example' }).click();
     await expect(requestBox(page)).toHaveValue(/zomato but small/);
     await page.getByRole('button', { name: 'Analyse brief' }).click();
