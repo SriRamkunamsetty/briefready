@@ -1,5 +1,5 @@
-import { BriefReadyApp } from '@/ui/BriefReadyApp';
+import { Landing } from '@/ui/landing/Landing';
 
 export default function Page() {
-  return <BriefReadyApp />;
+  return <Landing />;
 }

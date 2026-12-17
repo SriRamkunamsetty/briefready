@@ -1,5 +1,6 @@
 import { EXAMPLE_REQUEST } from '../src/domain/fixtures';
 import { loadConfig } from '../src/server/config';
+import { failureReason } from '../src/server/diagnostics';
 import { ModelError, createGeminiClient } from '../src/server/gemini';
 import { ANALYZE_JSON_SCHEMA, parseModelJson, runAnalysis } from '../src/server/orchestrate';
 import { ANALYZE_SYSTEM, buildAnalyzeUser } from '../src/server/prompts';
@@ -35,9 +36,13 @@ async function main() {
   } catch (error) {
     if (error instanceof ModelError) {
       process.stderr.write(
-        `FAILED (${error.kind}${error.status ? `, HTTP ${error.status}` : ''}): ${error.message}\n` +
+        `FAILED (${error.kind}${error.status ? `, HTTP ${error.status}` : ''}` +
+          `${error.detail.googleStatus ? `, ${error.detail.googleStatus}` : ''}` +
+          `${error.detail.unknownField ? `, unknown field ${error.detail.unknownField}` : ''}): ` +
+          `${failureReason(error)}\n` +
           'Hints: 401/403 = key or API not enabled; 404 = model name (set GEMINI_MODEL); ' +
-          '400 = request shape (try GEMINI_SCHEMA_STYLE=legacy or response-format).\n',
+          '400 = request shape (try GEMINI_SCHEMA_STYLE=legacy or response-format); ' +
+          'timeout or cut-off answers = set GEMINI_THINKING_LEVEL=low (or GEMINI_THINKING_BUDGET=0 on 2.5 models).\n',
       );
     } else {
       process.stderr.write(`FAILED: ${String(error)}\n`);

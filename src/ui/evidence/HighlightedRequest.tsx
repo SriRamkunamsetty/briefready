@@ -38,11 +38,11 @@ export function HighlightedRequest({ analysis }: { analysis: Analysis }) {
         )}
       </p>
       <ul
-        className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted"
+        className="muted mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm"
         aria-label="Highlight key"
       >
         <li>
-          <mark className="mark mark-confirmed">Solid underline</mark> confirmed words
+          <mark className="mark mark-confirmed">Solid underline</mark> confirmed
         </li>
         <li>
           <mark className="mark mark-unclear">Wavy underline</mark> unclear
@@ -50,19 +50,26 @@ export function HighlightedRequest({ analysis }: { analysis: Analysis }) {
         <li>
           <mark className="mark mark-vague">Dotted underline</mark> vague term
         </li>
+        <li>
+          <mark className="mark mark-needs_review">Double underline</mark> needs review
+        </li>
       </ul>
     </div>
   );
 }
 
-/** Scrolls to and focuses the words behind an item. Returns false if none are on screen. */
-export function revealInRequest(itemId: string): boolean {
+/** Scrolls to and focuses the words behind a point. Returns false if none are on screen. */
+export function revealInRequest(markId: string): boolean {
   const target = document.querySelector<HTMLElement>(
-    `#request-text [data-marks~="${CSS.escape(itemId)}"]`,
+    `#request-text [data-marks~="${CSS.escape(markId)}"]`,
   );
-  if (!target) return false;
-  target.scrollIntoView({ block: 'center' });
+  if (target === null || target.getClientRects().length === 0) return false;
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
   target.focus({ preventScroll: true });
+  target.classList.remove('mark-flash');
+  // Restart the 500 ms fade even when the same words are chosen twice in a row.
+  void target.offsetWidth;
   target.classList.add('mark-flash');
   window.setTimeout(() => target.classList.remove('mark-flash'), 1800);
   return true;

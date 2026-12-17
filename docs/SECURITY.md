@@ -8,11 +8,28 @@ does not.
 
 | Question               | Answer                                                                                                                                                                                                                       |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Is the request stored? | No. There is no database, cookie, analytics or local storage. State lives in the browser tab.                                                                                                                                |
+| Is the request stored? | No. There is no database, cookie or analytics. State lives in the browser tab. The only exception is opt-in: "Keep a draft on this device" saves the request text in this browser's local storage until it is switched off.  |
 | Where does it go?      | In normal mode, to the app's own `/api/*` routes, then to Google's Gemini API for the AI check. In **rules-only mode it never leaves the browser**; the end-to-end suite asserts that no request is made.                    |
-| Is it logged?          | No. The server logs no request or reply text, and error messages never echo input (tested).                                                                                                                                  |
+| Is it logged?          | No request or reply text is ever logged, and error messages never echo input (tested). The server logs one line per failed AI call: the HTTP status, Google's error status code, the model name and a duration.              |
 | Who sees the API key?  | Only the server. It is read from `GEMINI_API_KEY`, sent in an `x-goog-api-key` header, and never appears in URLs, error messages, client code or the repository (`.env*` is git-ignored; tested that errors do not leak it). |
 | Third-party processing | Google (Gemini API). Use a paid-tier key for real client text: free-tier prompts may be used by Google to improve its products. The UI states this before anything is sent.                                                  |
+
+### Privacy shield
+
+Before a request or reply is sent, the browser replaces emails, phone numbers, UPI IDs, card-length
+digit runs, Aadhaar/PAN-style IDs and API-key-like strings with tokens (`[EMAIL_1]`). The server and
+Gemini only see the tokens; the browser restores the originals and remaps all highlight offsets. Card
+detection is deliberately over-eager (any 13-19 digit run is masked), because a missed card number costs
+more than an unneeded mask. It does not detect names or addresses. If the restored text differs from the
+original, the result is discarded. Turning the shield off sends the text as typed, and the interface
+says which was used. The shield is a data-minimisation measure, not an anonymisation guarantee.
+
+### Health endpoint
+
+`GET /api/health` returns whether an AI key is configured, the model name, and the status and duration of
+the last call and the last failure. It contains no key, no request text and no error body. It is
+rate-limited and sent with no-store headers. Knowing the model name and whether the last call failed
+is low-risk, but if you prefer, remove the route.
 
 ## Threats and controls
 
@@ -42,7 +59,8 @@ does not.
 ## Known limitations (stated plainly)
 
 1. **CSP allows inline scripts.** Next.js injects small inline bootstrap scripts, so `script-src` includes
-   `'unsafe-inline'`. A per-request nonce would remove this; it is the first item on the roadmap.
+   `'unsafe-inline'`. A per-request nonce would remove this, but in this version of Next.js it forces every
+   page to render dynamically, so it was left out of this release on purpose; it is the first item on the roadmap.
 2. **The rate limiter is per server instance.** On serverless hosting each instance counts separately, so
    it only stops accidental loops. Add a Vercel Firewall rate-limit rule on `/api/*` for a real limit.
 3. **The injection detector is a heuristic.** It catches common phrasings, not every attack. The

@@ -31,6 +31,11 @@ const WORD_NUMBERS: Record<string, number> = {
   hundred: 100,
 };
 
+/** Value of a number word such as "three", or undefined. */
+export function numberFromWord(word: string): number | undefined {
+  return WORD_NUMBERS[word.toLowerCase()];
+}
+
 const MULTIPLIERS: Array<[RegExp, number]> = [
   [/^\s?(?:k|thousand)\b/iu, 1_000],
   [/^\s?(?:l|lakhs?|lacs?)\b/iu, 100_000],

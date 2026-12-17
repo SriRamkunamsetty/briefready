@@ -294,3 +294,48 @@ describe('a budget that is mentioned but vague', () => {
     ).toBe('missing');
   });
 });
+
+describe('contradictions', () => {
+  const text =
+    'We need a 5 page website for our clinic. Our budget is Rs 30,000. Later the owner said the budget is Rs 80,000. We want to launch by 5 March.';
+  const analysis = buildAnalysis({ text, model: null });
+
+  it('finds the two budgets and keeps both exact quotes', () => {
+    expect(analysis.conflicts).toHaveLength(1);
+    const [conflict] = analysis.conflicts;
+    expect(conflict.decisionId).toBe('budget');
+    for (const side of conflict.sides) {
+      expect(analysis.text.slice(side.start, side.end)).toBe(side.quote);
+    }
+  });
+
+  it('never confirms a decision that has two values', () => {
+    const budget = byDecision(analysis, 'budget');
+    expect(budget.status).toBe('unclear');
+    expect(budget.spans).toHaveLength(2);
+    expect(budget.question).toContain('Which one is the budget?');
+    expect(budget.reasons[0]).toBe(analysis.conflicts[0].reason);
+  });
+
+  it('asks the contradiction question first', () => {
+    expect(analysis.questions[0].text).toContain('Which one is the budget?');
+  });
+
+  it('leaves a request with one budget alone', () => {
+    const clean = buildAnalysis({ text: 'We need a website. Budget is Rs 30,000.', model: null });
+    expect(clean.conflicts).toEqual([]);
+    expect(byDecision(clean, 'budget').status).toBe('confirmed');
+  });
+});
+
+describe('references to existing products', () => {
+  it('marks "like Swiggy" as Unclear and asks which parts are wanted', () => {
+    const analysis = buildAnalysis({
+      text: 'We need an app like Swiggy for our town.',
+      model: null,
+    });
+    const item = analysis.items.find((candidate) => candidate.quote === 'like Swiggy');
+    expect(item).toMatchObject({ status: 'unclear', decisionId: 'features' });
+    expect(analysis.questions.some((q) => q.text.includes('Which exact screens'))).toBe(true);
+  });
+});

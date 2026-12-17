@@ -10,7 +10,7 @@ import { DATASET, type Truth } from './dataset';
  * Measures the tool against the hand-labelled synthetic set.
  *   npm run eval          rule check only (no network, runs in CI)
  *   npm run eval:live     the real AI + rule check (needs GEMINI_API_KEY)
- * Exits with 1 if any item is wrongly Confirmed, or if vague-term recall drops below 85%.
+ * Exits with 1 if any item is wrongly Confirmed, a contradiction is invented, or if vague-term recall drops below 85%.
  */
 
 const live = process.argv.includes('--live');
@@ -37,6 +37,9 @@ async function main() {
   let flaggedCorrect = 0;
   let injectionExpected = 0;
   let injectionFound = 0;
+  let conflictExpected = 0;
+  let conflictFound = 0;
+  let conflictFalse = 0;
   let decisionTotal = 0;
   let decisionCorrect = 0;
   const falseConfirmed: string[] = [];
@@ -74,6 +77,19 @@ async function main() {
       else misses.push(`${testCase.id}: injection not detected`);
     }
 
+    const expectedConflicts = new Set<DecisionId>(testCase.conflicts ?? []);
+    const foundConflicts = new Set<DecisionId>(analysis.conflicts.map((c) => c.decisionId));
+    for (const id of expectedConflicts) {
+      conflictExpected += 1;
+      if (foundConflicts.has(id)) conflictFound += 1;
+      else misses.push(`${testCase.id}: contradiction on ${id} not found`);
+    }
+    for (const id of foundConflicts) {
+      if (expectedConflicts.has(id)) continue;
+      conflictFalse += 1;
+      misses.push(`${testCase.id}: false contradiction on ${id}`);
+    }
+
     for (const id of DECISION_IDS as readonly DecisionId[]) {
       const truth: Truth = testCase.decisions[id] ?? 'missing';
       const item = analysis.items.find((candidate) => candidate.decisionId === id);
@@ -101,6 +117,7 @@ async function main() {
     `Vague-term recall:    ${pct(vagueFound, vagueExpected)} (${vagueFound}/${vagueExpected})`,
     `Vague-term precision: ${pct(flaggedCorrect, flagged)} (${flaggedCorrect}/${flagged})`,
     `Injection detection:  ${pct(injectionFound, injectionExpected)} (${injectionFound}/${injectionExpected})`,
+    `Contradiction recall: ${pct(conflictFound, conflictExpected)} (${conflictFound}/${conflictExpected}); false contradictions: ${conflictFalse}   <- must be 0`,
     `Decision accuracy:    ${pct(decisionCorrect, decisionTotal)} (${decisionCorrect}/${decisionTotal})`,
     `Wrongly Confirmed:    ${falseConfirmed.length}   <- must be 0`,
     `Wrongly Missing:      ${falseMissing.length}   (cautious direction: costs a question, not trust)`,
@@ -133,7 +150,7 @@ async function main() {
     );
   }
 
-  if (falseConfirmed.length > 0 || recall < MIN_VAGUE_RECALL) {
+  if (falseConfirmed.length > 0 || conflictFalse > 0 || recall < MIN_VAGUE_RECALL) {
     process.stderr.write('\nEvaluation failed the quality gate.\n');
     process.exit(1);
   }

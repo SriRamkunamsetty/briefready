@@ -1,118 +1,175 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens. Every colour pair used for text is chosen for at least 4.5:1 contrast
- * (checked again by axe in the end-to-end tests). Status is never shown by colour alone:
- * each status also has an icon, a word, and a different line style on highlighted text.
+ * BriefReady design system: premium editorial, light theme only.
+ *
+ * Every text/background pair below is checked for WCAG 2.2 AA (4.5:1 normal text, 3:1 for
+ * controls and large text) and again by axe in the end-to-end tests. Two values differ from the
+ * first design draft because the draft values measured below 4.5:1 on the ivory background:
+ * secondary text is #67646C (draft #77747C, 4.3:1), and status text uses darker shades of the
+ * status colours. The draft hues are kept for borders, icons and tinted fills.
+ *
+ * Status is never shown by colour alone: each status also has an icon, a word, and a different
+ * line style on highlighted text.
  */
 :root {
-  color-scheme: light dark;
-  --bg: #f6f4ee;
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f8f7f4;
   --surface: #ffffff;
-  --ink: #1b1f24;
-  --muted: #475467;
-  --line: #cfccc0;
-  --accent: #0b5a5e;
-  --accent-ink: #ffffff;
-  --accent-soft: #e0f0f0;
-  --focus: #0b57d0;
+  --surface-muted: #f1efec;
+  --border: #eae8e5;
+  --control-border: #8e8a93; /* 3.4:1 on white: meets 1.4.11 for inputs and checkboxes */
 
-  --confirmed-fg: #14532d;
-  --confirmed-bg: #d9f2e3;
-  --confirmed-line: #2f855a;
-  --unclear-fg: #6b3f00;
-  --unclear-bg: #fff0c2;
-  --unclear-line: #b7791f;
-  --missing-fg: #334155;
-  --missing-bg: #e6ebf1;
-  --missing-line: #64748b;
-  --review-fg: #7f1d2d;
-  --review-bg: #fde1e6;
-  --review-line: #b4233a;
-}
+  /* Text */
+  --ink: #25242a;
+  --ink-2: #67646c;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #121518;
-    --surface: #1b1f23;
-    --ink: #e9ebee;
-    --muted: #aeb6c1;
-    --line: #363d45;
-    --accent: #6fd0d5;
-    --accent-ink: #052a2c;
-    --accent-soft: #0f3a3d;
-    --focus: #8ab4f8;
+  /* Brand */
+  --primary: #6653b8;
+  --primary-hover: #5744a5;
+  --primary-soft: #eae4ff;
+  --primary-ink: #4f3fa0;
+  --on-primary: #ffffff;
+  --focus: #4f3fa0;
 
-    --confirmed-fg: #aee9c4;
-    --confirmed-bg: #163a27;
-    --confirmed-line: #49a873;
-    --unclear-fg: #ffdc92;
-    --unclear-bg: #3b2c08;
-    --unclear-line: #d19f33;
-    --missing-fg: #cdd6e1;
-    --missing-bg: #262d36;
-    --missing-line: #8592a1;
-    --review-fg: #ffb8c3;
-    --review-bg: #43151d;
-    --review-line: #e0657a;
-  }
+  /* Status: text, fill, line. */
+  --confirmed-fg: #0f6b3c;
+  --confirmed-bg: #e3f4ea;
+  --confirmed-line: #16834b;
+  --unclear-fg: #7f5000;
+  --unclear-bg: #fbefd3;
+  --unclear-line: #a66a00;
+  --missing-fg: #9e3333;
+  --missing-bg: #fbe5e5;
+  --missing-line: #bd4545;
+  --review-fg: #2f4b7c;
+  --review-bg: #e4ecf8;
+  --review-line: #4a6fa5;
+
+  /* Shape */
+  --radius-btn: 0.75rem;
+  --radius-input: 0.75rem;
+  --radius-card: 1.125rem;
+  --radius-dialog: 1.25rem;
+  --shadow-1: 0 1px 2px rgb(37 36 42 / 0.04), 0 10px 28px -14px rgb(37 36 42 / 0.14);
+  --shadow-2: 0 2px 4px rgb(37 36 42 / 0.05), 0 24px 48px -20px rgb(37 36 42 / 0.22);
+
+  /* Type */
+  --font-display: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-body:
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans',
+    'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-accent: var(--accent);
+  --color-muted: var(--ink-2);
+  --color-line: var(--border);
+  --color-primary: var(--primary);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
 }
 
 html {
   background: var(--bg);
+  /* Sticky bars must never hide a focused control (WCAG 2.4.11). */
+  scroll-padding-top: 5rem;
+  scroll-padding-bottom: 6rem;
 }
 
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Noto Sans',
-    'Helvetica Neue',
-    Arial,
-    sans-serif;
-  line-height: 1.55;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.6;
   -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+/* Fluid type scale */
+.t-hero {
+  font-size: clamp(2.5rem, 1.4rem + 5.2vw, 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+.t-page {
+  font-size: clamp(2rem, 1.4rem + 2.6vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.t-section {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 1.75rem);
+  font-weight: 750;
+}
+.t-card {
+  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+  font-weight: 700;
+}
+.t-support {
+  font-size: 0.8125rem;
+}
+.serif-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--primary-ink);
+}
+.eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--primary-ink);
+}
+.muted {
+  color: var(--ink-2);
 }
 
 /* Focus must be obvious and never hidden behind another element (WCAG 2.4.7, 2.4.11). */
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+  border-radius: 0.35rem;
 }
-
-:target,
 [tabindex='-1']:focus {
-  scroll-margin-top: 1rem;
   outline-offset: 4px;
 }
 
 .skip-link {
   position: absolute;
-  left: 0.5rem;
-  top: -4rem;
-  z-index: 10;
-  padding: 0.6rem 1rem;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 0.5rem;
-  font-weight: 600;
+  left: 0.75rem;
+  top: -5rem;
+  z-index: 60;
+  padding: 0.7rem 1.1rem;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: var(--radius-btn);
+  font-weight: 700;
 }
 .skip-link:focus {
-  top: 0.5rem;
+  top: 0.75rem;
 }
 
 .sr-only {
@@ -127,68 +184,135 @@ body {
   border: 0;
 }
 
+/* ---------- Surfaces ---------- */
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 1.25rem 1.35rem;
+  box-shadow: var(--shadow-1);
+}
+.card-flat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 1.1rem 1.2rem;
+}
+.surface-muted {
+  background: var(--surface-muted);
+  border-radius: var(--radius-card);
+}
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 
-/* Buttons: at least 44px tall, well above the 24px minimum target size (WCAG 2.5.8). */
+/* ---------- Buttons: at least 44px tall, above the 24px minimum target (WCAG 2.5.8) ---------- */
 .btn {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
   min-height: 2.75rem;
-  padding: 0.55rem 1.1rem;
-  border-radius: 0.6rem;
-  border: 1.5px solid var(--line);
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--control-border);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
+  line-height: 1.2;
   cursor: pointer;
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    transform 160ms var(--ease-out);
 }
 .btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 8px 20px -10px rgb(102 83 184 / 0.7);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--primary-ink);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: transparent;
 }
 .btn-small {
   min-height: 2.5rem;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.925rem;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.9rem;
+}
+.btn-large {
+  min-height: 3.25rem;
+  padding: 0.75rem 1.6rem;
+  font-size: 1.05rem;
 }
 
+/* ---------- Inputs ---------- */
 .field {
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.6rem 0.75rem;
-  border: 1.5px solid var(--muted);
-  border-radius: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-input);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
+  transition:
+    border-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+.field:hover {
+  border-color: var(--ink-2);
+}
+.field::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.field-invalid {
+  border-color: var(--missing-line);
+}
+.check {
+  width: 1.35rem;
+  height: 1.35rem;
+  accent-color: var(--primary);
+  flex: none;
 }
 
+/* ---------- Status badges ---------- */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.15rem 0.6rem 0.15rem 0.45rem;
+  padding: 0.15rem 0.65rem 0.15rem 0.5rem;
   border-radius: 999px;
-  border: 1.5px solid;
-  font-size: 0.85rem;
+  border: 1px solid;
+  font-size: 0.8125rem;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.5;
   white-space: nowrap;
 }
 .badge-confirmed {
@@ -211,13 +335,34 @@ body {
   background: var(--review-bg);
   border-color: var(--review-line);
 }
+.badge-neutral {
+  color: var(--primary-ink);
+  background: var(--primary-soft);
+  border-color: transparent;
+}
 
-/* Highlights in the request text: each kind also differs in line style. */
+/* A left rail in the status colour: the card still reads in grayscale because of the badge. */
+.rail-confirmed {
+  border-left: 4px solid var(--confirmed-line);
+}
+.rail-unclear {
+  border-left: 4px solid var(--unclear-line);
+}
+.rail-missing {
+  border-left: 4px solid var(--missing-line);
+}
+.rail-needs_review {
+  border-left: 4px solid var(--review-line);
+}
+
+/* ---------- Highlights in the request: each kind also differs in line style ---------- */
 .mark {
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0.05rem 0.1rem;
-  scroll-margin-top: 4rem;
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.12rem;
+  scroll-margin-top: 6rem;
+  scroll-margin-bottom: 7rem;
+  transition: background-color 250ms var(--ease-out);
 }
 .mark-confirmed {
   background: var(--confirmed-bg);
@@ -226,7 +371,7 @@ body {
 .mark-unclear {
   background: var(--unclear-bg);
   text-decoration: underline wavy var(--unclear-line) 1.5px;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
 }
 .mark-vague {
   background: var(--unclear-bg);
@@ -236,29 +381,320 @@ body {
   background: var(--review-bg);
   border-bottom: 2px double var(--review-line);
 }
+/* Citation click: a static outline stays for the reader, a 500ms fade draws the eye. */
 .mark-flash {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+  animation: cite-flash 500ms var(--ease-out);
+}
+@keyframes cite-flash {
+  from {
+    box-shadow: 0 0 0 0.6rem rgb(102 83 184 / 0.35);
+    background-color: var(--primary-soft);
+  }
+  to {
+    box-shadow: 0 0 0 0 rgb(102 83 184 / 0);
+  }
 }
 
+/* The evidence scanner: highlights sweep in as the (real) rule scan results are revealed. */
+.scan-mark {
+  background-repeat: no-repeat;
+  animation: scan-in 650ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes scan-in {
+  from {
+    background-size: 0% 100%;
+    border-bottom-color: transparent;
+    text-decoration-color: transparent;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* The source quote is the most prominent text on an evidence card. */
 .quote {
-  margin: 0.35rem 0 0;
-  padding: 0.25rem 0 0.25rem 0.75rem;
-  border-left: 3px solid var(--line);
-  color: var(--muted);
+  margin: 0.6rem 0 0;
+  padding: 0.55rem 0.9rem;
+  border-left: 3px solid var(--primary);
+  background: var(--surface-muted);
+  border-radius: 0 0.6rem 0.6rem 0;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.quote q {
+  quotes: '\201C' '\201D';
+  font-weight: 550;
+}
+.quote-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/* ---------- Tabs and segmented controls ---------- */
+.tablist {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+}
+.tablist::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.9rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 0.6rem 0.6rem 0 0;
+  transition: color 180ms var(--ease-out);
+}
+.tab:hover {
+  color: var(--ink);
+}
+.tab[aria-selected='true'] {
+  color: var(--primary-ink);
+}
+.tab-indicator {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+}
+.tab-count {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4rem;
+  text-align: center;
+}
+.panel-enter {
+  animation: panel-in 300ms var(--ease-out) both;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.page-enter {
+  animation: page-in 320ms var(--ease-out) both;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.chip:hover {
+  border-color: var(--primary);
+}
+.chip:active {
+  transform: scale(0.97);
+}
+.chip[aria-pressed='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+/* ---------- Stage tracker ---------- */
+.stage-dot {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  border: 2px solid var(--control-border);
+  background: var(--surface);
+  color: var(--on-primary);
+  flex: none;
+}
+.stage-active .stage-dot {
+  border-color: var(--primary);
+  border-top-color: transparent;
+  animation: spin 900ms linear infinite;
+}
+.stage-done .stage-dot {
+  border-color: var(--confirmed-line);
+  background: var(--confirmed-line);
+}
+.stage-skipped .stage-dot {
+  border-style: dashed;
+}
+.stage-failed .stage-dot {
+  border-color: var(--unclear-line);
+  background: var(--unclear-line);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Landing ---------- */
+.hero-glow {
+  background:
+    radial-gradient(60rem 28rem at 85% -10%, rgb(234 228 255 / 0.9), transparent 60%),
+    radial-gradient(40rem 24rem at -10% 10%, rgb(241 239 236 / 1), transparent 60%);
+}
+.doc-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-2);
+}
+.grain-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--border) 12%,
+    var(--border) 88%,
+    transparent
+  );
 }
 
 @media (forced-colors: active) {
   .badge,
-  .mark {
+  .mark,
+  .btn,
+  .chip,
+  .field {
     border: 1px solid CanvasText;
+  }
+  .tab-indicator {
+    background: Highlight;
   }
 }
 
+/* Motion is never required to understand the page. */
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
-    transition: none !important;
-    animation: none !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+  }
+  .stage-active .stage-dot {
+    border-top-color: var(--primary);
+  }
+}
+
+/* Client reply approval: the card settles into an approved or rejected state. */
+.proposal {
+  transition:
+    background-color 300ms var(--ease-out),
+    border-color 300ms var(--ease-out),
+    opacity 300ms var(--ease-out);
+}
+.proposal-accepted {
+  background: var(--confirmed-bg);
+  border-color: var(--confirmed-line);
+  color: var(--confirmed-fg);
+}
+.proposal-accepted .quote {
+  color: var(--ink);
+}
+.proposal-rejected {
+  background: var(--surface-muted);
+  border-style: dashed;
+  color: var(--ink-2);
+}
+.proposal-rejected .quote {
+  color: var(--ink-2);
+}
+
+/* Printing: only the brief sheet, in black on white. */
+.print-sheet {
+  display: none;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-sheet,
+  .print-sheet * {
+    visibility: visible;
+  }
+  .print-sheet {
+    display: block;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+    font-size: 12pt;
+    line-height: 1.45;
+  }
+  .print-sheet h2 {
+    font-size: 20pt;
+    margin-bottom: 4pt;
+  }
+  .print-sheet h3 {
+    font-size: 14pt;
+    margin: 16pt 0 6pt;
+  }
+  .print-sheet dl > div {
+    break-inside: avoid;
+    margin-bottom: 8pt;
+  }
+  .print-sheet dt {
+    font-weight: 700;
+  }
+  .print-sheet dd {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+  .print-sheet ul {
+    list-style: none;
+    padding: 0;
   }
 }

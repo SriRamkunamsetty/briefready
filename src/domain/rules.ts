@@ -1,5 +1,6 @@
 import { COMPILED_TERMS, type VagueKind } from './lexicon';
 import type { Span } from './normalize';
+import { scanReferences } from './references';
 import type { DecisionId, ProjectType } from './schema';
 
 /**
@@ -33,6 +34,7 @@ export function scanVague(text: string): VagueHit[] {
       });
     }
   }
+  found.push(...scanReferences(text));
   found.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
   const kept: VagueHit[] = [];
   for (const hit of found) {

@@ -3,10 +3,12 @@ import { analyzeRequestSchema, replyRequestSchema } from '@/domain/schema';
 import { runAnalysis, runReply } from './orchestrate';
 import { clientKey, type RateLimiter } from './limits';
 import type { ModelClient } from './gemini';
+import type { Diagnostics } from './diagnostics';
 
 export interface Deps {
   client: ModelClient | null;
   limiter: RateLimiter;
+  diagnostics: Diagnostics;
 }
 
 /** Largest body we read: 8,000 characters can be 4 bytes each in UTF-8, plus JSON overhead. */
@@ -87,4 +89,15 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
   if (reply.trim() === '') return fail(400, 'invalid_request', 'Paste the client reply first.');
   const result = await runReply(original, reply, openFields, deps.client);
   return Response.json(result, { headers: SECURITY_HEADERS });
+}
+
+/** Liveness and AI configuration for monitors and for debugging a deployment. No secrets, no text. */
+export function handleHealth(request: Request, deps: Deps): Response {
+  const limit = deps.limiter.check(clientKey(request.headers));
+  if (!limit.allowed) {
+    return fail(429, 'rate_limited', 'Too many requests. Please wait a moment and try again.', {
+      'retry-after': String(limit.retryAfterSeconds),
+    });
+  }
+  return Response.json(deps.diagnostics.snapshot(), { headers: SECURITY_HEADERS });
 }

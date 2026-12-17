@@ -5,6 +5,8 @@ import {
   buildRequestBody,
   createGeminiClient,
   extractText,
+  readErrorDetail,
+  DEFAULT_MAX_OUTPUT_TOKENS,
   type GeminiResponse,
 } from './gemini';
 
@@ -48,6 +50,47 @@ describe('buildRequestBody', () => {
       responseJsonSchema: SCHEMA,
     });
     expect(body.generationConfig).not.toHaveProperty('responseFormat');
+  });
+});
+
+describe('request budget and thinking control', () => {
+  it('uses a roomy default output budget and lets a retry raise it', () => {
+    expect(buildRequestBody('legacy', ARGS).generationConfig.maxOutputTokens).toBe(
+      DEFAULT_MAX_OUTPUT_TOKENS,
+    );
+    expect(
+      buildRequestBody('legacy', { ...ARGS, maxOutputTokens: 16384 }).generationConfig
+        .maxOutputTokens,
+    ).toBe(16384);
+  });
+
+  it('adds thinkingConfig only when the operator configured it', () => {
+    expect(buildRequestBody('legacy', ARGS).generationConfig).not.toHaveProperty('thinkingConfig');
+    expect(
+      buildRequestBody('legacy', ARGS, { thinkingLevel: 'low' }).generationConfig,
+    ).toMatchObject({ thinkingConfig: { thinkingLevel: 'low' } });
+    expect(buildRequestBody('legacy', ARGS, { thinkingBudget: 0 }).generationConfig).toMatchObject({
+      thinkingConfig: { thinkingBudget: 0 },
+    });
+  });
+});
+
+describe('readErrorDetail', () => {
+  it('keeps only the Google status enum and an unknown field name', () => {
+    expect(
+      readErrorDetail({
+        error: {
+          status: 'INVALID_ARGUMENT',
+          message: 'Invalid JSON payload received. Unknown name "responseFormat" at x: secret text',
+        },
+      }),
+    ).toEqual({ googleStatus: 'INVALID_ARGUMENT', unknownField: 'responseFormat' });
+  });
+
+  it('ignores anything that is not an enumerated value', () => {
+    expect(readErrorDetail({ error: { status: 'my private text', message: 'hello' } })).toEqual({});
+    expect(readErrorDetail(null)).toEqual({});
+    expect(readErrorDetail('x')).toEqual({});
   });
 });
 
@@ -133,6 +176,20 @@ describe('createGeminiClient', () => {
     expect(error).toBeInstanceOf(ModelError);
     expect((error as ModelError).status).toBe(403);
     expect((error as ModelError).message).not.toContain(KEY);
+  });
+
+  it('attaches the Google status and the unknown field to an HTTP error', async () => {
+    const body = {
+      error: { status: 'INVALID_ARGUMENT', message: 'Unknown name "responseJsonSchema" here' },
+    };
+    const client = createGeminiClient(
+      config({ schemaStyle: 'legacy' }),
+      sequence(Response.json(body, { status: 400 })) as unknown as typeof fetch,
+    );
+    await expect(client.generateJson(ARGS)).rejects.toMatchObject({
+      status: 400,
+      detail: { googleStatus: 'INVALID_ARGUMENT', unknownField: 'responseJsonSchema' },
+    });
   });
 
   it('maps a network failure and an unreadable body to typed errors', async () => {

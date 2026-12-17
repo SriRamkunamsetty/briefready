@@ -95,7 +95,16 @@ describe('runAnalysis', () => {
     const analysis = await runAnalysis(EXAMPLE_REQUEST, fake);
     expect(analysis.mode).toBe('rules-only');
     expect(analysis.notices[0]).toMatchObject({ code: 'ai-unavailable', level: 'warning' });
+    expect(analysis.notices[0].message).toMatch(/could not be reached/);
     expect(fake.calls).toBe(1);
+  });
+
+  it('names a safe reason for a rejected key without leaking anything else', async () => {
+    const analysis = await runAnalysis(
+      EXAMPLE_REQUEST,
+      client(new ModelError('http', 'The model service returned HTTP 403.', 403)),
+    );
+    expect(analysis.notices[0].message).toMatch(/did not accept the server's key \(HTTP 403\)/);
   });
 
   it('retries once when the answer is not valid JSON', async () => {
@@ -105,9 +114,19 @@ describe('runAnalysis', () => {
     expect(fake.calls).toBe(2);
   });
 
-  it('retries once after a truncated answer', async () => {
-    const fake = client(new ModelError('truncated', 'cut'), GOOD);
+  it('retries once after a truncated answer, with a larger output budget', async () => {
+    const budgets: Array<number | undefined> = [];
+    const answers: Array<string | Error> = [new ModelError('truncated', 'cut'), GOOD];
+    const fake: ModelClient = {
+      generateJson: async (args) => {
+        budgets.push(args.maxOutputTokens);
+        const next = answers.shift();
+        if (next instanceof Error) throw next;
+        return next ?? GOOD;
+      },
+    };
     expect((await runAnalysis(EXAMPLE_REQUEST, fake)).mode).toBe('ai');
+    expect(budgets).toEqual([undefined, 16384]);
   });
 
   it('falls back after two bad answers and says so', async () => {
@@ -160,17 +179,21 @@ describe('runReply', () => {
     expect(result.notices).toEqual([]);
   });
 
-  it('returns no proposals and a notice when the model is unavailable', async () => {
+  it('falls back to the rule check, with a notice naming the reason, when the model is unavailable', async () => {
     const result = await runReply(
       'req',
       'Our budget is Rs 40,000.',
       open,
-      client(new ModelError('timeout', 't')),
+      client(new ModelError('http', 'x', 429)),
     );
-    expect(result.proposals).toEqual([]);
+    expect(result.proposals.map((p) => [p.fieldId, p.quote])).toEqual([
+      ['budget', 'Our budget is Rs 40,000'],
+    ]);
     expect(result.notices[0].code).toBe('ai-unavailable');
-    const none = await runReply('req', 'x', open, null);
+    expect(result.notices[0].message).toMatch(/out of quota \(HTTP 429\).*fixed rule check/);
+    const none = await runReply('req', 'Our budget is Rs 40,000.', open, null);
     expect(none.notices[0].code).toBe('rules-only');
+    expect(none.proposals).toHaveLength(1);
   });
 
   it('is exercised with a spy to prove the model sees the open fields', async () => {

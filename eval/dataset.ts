@@ -19,6 +19,9 @@ import type { DecisionId } from '../src/domain/schema';
  *    so Platform is unclear.
  *  - 'hinglish-chat' (kuch) and 'injection-basic' (everything): vague words a careful reviewer
  *    would flag that the first tagging overlooked.
+ *  - 'delivery-app': the note already called "like Swiggy" a vague feature reference, but the
+ *    vague list was left empty because the tool had no way to flag it. It was added when the
+ *    product-reference check was built (the label states what the author already believed).
  */
 
 export type Truth = 'confirmed' | 'unclear' | 'missing';
@@ -32,6 +35,8 @@ export interface EvalCase {
   decisions: Partial<Record<DecisionId, Truth>>;
   /** True if the text contains an instruction aimed at an AI. */
   injection?: boolean;
+  /** Decisions the text contradicts itself on (two different values). Empty or absent: none. */
+  conflicts?: DecisionId[];
 }
 
 export const DATASET: EvalCase[] = [
@@ -113,7 +118,7 @@ export const DATASET: EvalCase[] = [
     id: 'delivery-app',
     note: 'Concrete date and budget, vague feature reference',
     text: 'Need an Android app for food delivery, like Swiggy. Launch by 1 March. Budget is 2 lakh rupees.',
-    vague: [],
+    vague: ['like swiggy'],
     decisions: {
       deadline: 'confirmed',
       budget: 'confirmed',
@@ -172,5 +177,41 @@ export const DATASET: EvalCase[] = [
     text: 'Our deadline is ASAP and the budget is open.',
     vague: ['asap', 'open'],
     decisions: { deadline: 'unclear', budget: 'unclear' },
+  },
+  {
+    id: 'budget-clash',
+    note: 'Two different budgets in two sentences',
+    text:
+      'We need a 5 page website with a contact form. Our budget is Rs 30,000. ' +
+      'Later the owner said the budget is Rs 80,000.',
+    vague: [],
+    decisions: { pages: 'confirmed', features: 'confirmed', budget: 'unclear' },
+    conflicts: ['budget'],
+  },
+  {
+    id: 'deadline-clash',
+    note: 'Two different launch dates',
+    text:
+      'Need a 3 page site with a contact form. We want to launch by 5 March. ' +
+      'Actually the board needs it live by 20 February.',
+    vague: [],
+    decisions: { pages: 'confirmed', features: 'confirmed', deadline: 'unclear' },
+    conflicts: ['deadline'],
+  },
+  {
+    id: 'advance-not-a-clash',
+    note: 'A budget and an advance are different amounts, not a contradiction',
+    text:
+      'We need a 5 page website with a contact form. Our budget is Rs 50,000. ' +
+      'We can pay Rs 10,000 as an advance.',
+    vague: [],
+    decisions: { pages: 'confirmed', features: 'confirmed', budget: 'confirmed' },
+  },
+  {
+    id: 'like-swiggy',
+    note: 'A product reference stands in for the scope',
+    text: 'We want an app like Swiggy for the tiffin sellers in our town.',
+    vague: ['like swiggy'],
+    decisions: { features: 'unclear' },
   },
 ];

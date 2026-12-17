@@ -1,13 +1,20 @@
 import { z } from 'zod';
 import { buildAnalysis, type Analysis, type Notice } from '@/domain/analysis';
-import { buildProposals, type OpenField, type ReplyResponse } from '@/domain/reply';
+import {
+  buildProposals,
+  reviewReplyWithRules,
+  ruleReplyNotice,
+  type OpenField,
+  type ReplyResponse,
+} from '@/domain/reply';
 import {
   modelOutputSchema,
   modelReplyOutputSchema,
   type ModelOutput,
   type ModelReplyOutput,
 } from '@/domain/schema';
-import { ModelError, type ModelClient } from './gemini';
+import { failureReason } from './diagnostics';
+import { ModelError, RETRY_MAX_OUTPUT_TOKENS, type ModelClient } from './gemini';
 import { ANALYZE_SYSTEM, REPLY_SYSTEM, buildAnalyzeUser, buildReplyUser } from './prompts';
 
 /** JSON Schema for the model, derived from the same Zod schema that validates the answer. */
@@ -38,13 +45,16 @@ export function parseModelJson<T>(raw: string, schema: z.ZodType<T>): ParseResul
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, reason: 'shape' };
 }
 
-type Outcome<T> = { ok: true; value: T } | { ok: false; notice: Notice };
+type Outcome<T> = { ok: true; value: T } | { ok: false; notice: Notice; reason: string | null };
 
 const MESSAGES = {
   noKey:
     'The AI check is not configured here, so only the rule check ran. Results are cautious: fewer items can be Confirmed.',
   failed:
     'The AI check was unavailable, so only the rule check ran. Results are cautious: fewer items can be Confirmed. You can try again.',
+  /** The same message with a short, safe reason added for the person running the app. */
+  failedBecause: (reason: string) =>
+    `The AI check was unavailable (${reason}), so only the rule check ran. Results are cautious: fewer items can be Confirmed. You can try again.`,
   badOutput:
     'The AI check returned an answer that could not be validated, so only the rule check ran. You can try again.',
 } as const;
@@ -56,19 +66,35 @@ async function askModel<T>(
   zodSchema: z.ZodType<T>,
 ): Promise<Outcome<T>> {
   if (client === null) {
-    return { ok: false, notice: { code: 'rules-only', level: 'info', message: MESSAGES.noKey } };
+    return {
+      ok: false,
+      reason: null,
+      notice: { code: 'rules-only', level: 'info', message: MESSAGES.noKey },
+    };
   }
+  let maxOutputTokens: number | undefined;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let raw: string;
     try {
-      raw = await client.generateJson(args);
+      raw = await client.generateJson({ ...args, maxOutputTokens });
     } catch (error) {
-      // Transport failures and refusals are not retried: fall back immediately.
+      // Transport failures and refusals are not retried: fall back immediately. A cut-off
+      // answer is retried once with a larger output budget, because thinking models spend
+      // part of the budget on reasoning.
       const retryable = error instanceof ModelError && error.kind === 'truncated';
-      if (retryable && attempt === 0) continue;
+      if (retryable && attempt === 0) {
+        maxOutputTokens = RETRY_MAX_OUTPUT_TOKENS;
+        continue;
+      }
+      const reason = failureReason(error);
       return {
         ok: false,
-        notice: { code: 'ai-unavailable', level: 'warning', message: MESSAGES.failed },
+        reason,
+        notice: {
+          code: 'ai-unavailable',
+          level: 'warning',
+          message: MESSAGES.failedBecause(reason),
+        },
       };
     }
     const parsed = parseModelJson(raw, zodSchema);
@@ -76,6 +102,7 @@ async function askModel<T>(
   }
   return {
     ok: false,
+    reason: 'the AI answer could not be validated',
     notice: { code: 'ai-unavailable', level: 'warning', message: MESSAGES.badOutput },
   };
 }
@@ -89,6 +116,16 @@ export async function runAnalysis(text: string, client: ModelClient | null): Pro
   return outcome.ok
     ? buildAnalysis({ text, model: outcome.value })
     : buildAnalysis({ text, model: null, notices: [outcome.notice] });
+}
+
+/** The notice for a reply review that ran on rules alone because the AI check did not. */
+export function replyNotice(notice: Notice, reason: string | null): Notice {
+  return ruleReplyNotice(
+    notice.code,
+    notice.code === 'rules-only'
+      ? 'The AI check is not configured here'
+      : `The AI check was unavailable${reason ? ` (${reason})` : ''}`,
+  );
 }
 
 export async function runReply(
@@ -106,7 +143,14 @@ export async function runReply(
     },
     modelReplyOutputSchema,
   );
-  const model = outcome.ok ? outcome.value : null;
-  const result = buildProposals(reply, openFields, model, request);
-  return { ...result, notices: outcome.ok ? [] : [outcome.notice] };
+  if (outcome.ok) {
+    return { ...buildProposals(reply, openFields, outcome.value, request), notices: [] };
+  }
+  // No AI answer: fall back to the rule check, so the reply loop still works.
+  return reviewReplyWithRules(
+    reply,
+    openFields,
+    request,
+    replyNotice(outcome.notice, outcome.reason),
+  );
 }

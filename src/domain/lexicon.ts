@@ -8,7 +8,15 @@ import type { DecisionId } from './schema';
  */
 
 export type VagueKind =
-  'style' | 'time' | 'quality' | 'quantity' | 'open-ended' | 'hedge' | 'budget' | 'scope';
+  | 'style'
+  | 'time'
+  | 'quality'
+  | 'quantity'
+  | 'open-ended'
+  | 'hedge'
+  | 'budget'
+  | 'scope'
+  | 'reference';
 
 export interface VagueGroup {
   kind: VagueKind;

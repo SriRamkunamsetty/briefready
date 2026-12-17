@@ -1,3 +1,4 @@
+import { findConflicts, type Conflict } from './conflicts';
 import { getDecisions, type DecisionDefinition } from './checklist';
 import { unsupportedFacts, describeFact } from './facts';
 import { detectInjection, type InjectionFinding } from './injection';
@@ -57,6 +58,8 @@ export interface Analysis {
   projectType: ProjectType;
   items: Item[];
   hits: VagueHit[];
+  /** Two different values for the same decision, each with the client's exact words. */
+  conflicts: Conflict[];
   questions: Question[];
   counts: Record<Status, number>;
   injection: InjectionFinding[];
@@ -64,9 +67,9 @@ export interface Analysis {
 }
 
 const KINDS_BY_CATEGORY: Record<Category, VagueKind[] | 'all'> = {
-  deliverable: ['quantity', 'scope', 'open-ended', 'hedge'],
-  feature: ['quantity', 'scope', 'open-ended', 'hedge', 'quality', 'style'],
-  constraint: ['time', 'quality', 'quantity', 'scope', 'open-ended', 'hedge'],
+  deliverable: ['quantity', 'scope', 'open-ended', 'hedge', 'reference'],
+  feature: ['quantity', 'scope', 'open-ended', 'hedge', 'quality', 'style', 'reference'],
+  constraint: ['time', 'quality', 'quantity', 'scope', 'open-ended', 'hedge', 'reference'],
   date: ['time', 'hedge', 'open-ended'],
   responsibility: ['hedge', 'open-ended', 'quantity'],
   style: ['style', 'quality', 'hedge', 'open-ended'],
@@ -94,6 +97,7 @@ const VAGUE_FIELD: Record<VagueKind, BriefFieldId> = {
   hedge: 'constraints',
   budget: 'budget',
   scope: 'constraints',
+  reference: 'features',
 };
 
 const VAGUE_CATEGORY: Record<VagueKind, Category> = {
@@ -105,6 +109,7 @@ const VAGUE_CATEGORY: Record<VagueKind, Category> = {
   hedge: 'other',
   budget: 'budget',
   scope: 'other',
+  reference: 'feature',
 };
 
 /** A vague term about time or money is handled by its own decision item. */
@@ -116,6 +121,8 @@ const DECISION_FOR_KIND: Partial<Record<VagueKind, DecisionId>> = {
 const MAX_QUESTIONS = 8;
 const NEEDS_REVIEW_PRIORITY = 25;
 const VAGUE_PRIORITY = 90;
+/** "Like Swiggy" hides most of the scope, so it is asked about early. */
+const REFERENCE_PRIORITY = 22;
 
 const QUOTE_FAILURE_TEXT: Record<QuoteFailure, string> = {
   empty: 'The AI gave no quote for this point.',
@@ -249,10 +256,14 @@ export function buildAnalysis({ text: rawText, model, notices = [] }: BuildInput
     }
   }
 
+  const conflicts = findConflicts(text);
   const decisionItems = getDecisions(projectType).map((definition) =>
-    buildDecisionItem(definition, text, source, hits, model, nextId()),
+    applyConflict(buildDecisionItem(definition, text, source, hits, model, nextId()), conflicts),
   );
   items.push(...decisionItems);
+  for (let index = 0; index < items.length; index += 1) {
+    if (items[index].kind === 'extracted') items[index] = applyConflict(items[index], conflicts);
+  }
 
   const decisionStatus = new Map<DecisionId, Status>(
     decisionItems.map((item) => [item.decisionId as DecisionId, item.status]),
@@ -276,7 +287,7 @@ export function buildAnalysis({ text: rawText, model, notices = [] }: BuildInput
       reasons: [hit.reason],
       foundBy: ['rules'],
       question: hit.question,
-      priority: VAGUE_PRIORITY,
+      priority: hit.kind === 'reference' ? REFERENCE_PRIORITY : VAGUE_PRIORITY,
     });
   }
 
@@ -289,10 +300,37 @@ export function buildAnalysis({ text: rawText, model, notices = [] }: BuildInput
     projectType,
     items,
     hits,
+    conflicts,
     questions: buildQuestions(items),
     counts,
     injection,
     notices: allNotices,
+  };
+}
+
+const CONFLICT_PRIORITY = 5;
+
+/**
+ * A decision with two different values in the request cannot be confirmed. The item becomes
+ * Unclear, quotes both sides and asks which one applies. It never picks a side.
+ */
+function applyConflict(item: Item, conflicts: Conflict[]): Item {
+  const conflict = conflicts.find((candidate) => {
+    if (candidate.decisionId !== item.fieldId) return false;
+    if (item.kind === 'decision') return true;
+    // An extracted item is only affected when it quotes one of the two sides.
+    return item.spans.some((span) => candidate.sides.some((side) => spansOverlap(span, side)));
+  });
+  if (!conflict) return item;
+  return {
+    ...item,
+    status: 'unclear',
+    quote: conflict.sides.map((side) => side.quote).join(' ... '),
+    spans: conflict.sides.map(({ start, end }) => ({ start, end })),
+    reasons: [conflict.reason, ...item.reasons.filter((reason) => reason !== conflict.reason)],
+    foundBy: item.foundBy.includes('rules') ? item.foundBy : [...item.foundBy, 'rules'],
+    question: conflict.question,
+    priority: Math.min(item.priority, CONFLICT_PRIORITY),
   };
 }
 
@@ -338,6 +376,8 @@ function buildDecisionItem(
     const near = hits.filter(
       (hit) =>
         hit.kind === vagueKind ||
+        // "Like Swiggy" says something about scope even when no scope word appears.
+        (hit.kind === 'reference' && hitAppliesTo(hit, definition.id)) ||
         (mention !== null &&
           hitAppliesTo(hit, definition.id) &&
           sameSentence(text, mention.span, hit)),

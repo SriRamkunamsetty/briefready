@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_MODEL_OUTPUT, EXAMPLE_REQUEST } from '@/domain/fixtures';
 import { MAX_REPLY_CHARS, MAX_REQUEST_CHARS } from '@/domain/schema';
-import { handleAnalyze, handleReply, type Deps } from './handlers';
+import { handleAnalyze, handleHealth, handleReply, type Deps } from './handlers';
+import { createDiagnostics } from './diagnostics';
 import { clientKey, createRateLimiter } from './limits';
 import { loadConfig } from './config';
 
@@ -9,6 +10,7 @@ function deps(overrides: Partial<Deps> = {}): Deps {
   return {
     client: { generateJson: async () => JSON.stringify(EXAMPLE_MODEL_OUTPUT) },
     limiter: createRateLimiter(100),
+    diagnostics: createDiagnostics({ model: 'test-model', configured: true, log: () => undefined }),
     ...overrides,
   };
 }
@@ -154,6 +156,15 @@ describe('rate limiter and config', () => {
     expect(clientKey(new Headers())).toBe('unknown');
   });
 
+  it('reads optional thinking controls', () => {
+    expect(loadConfig({}).thinking).toBeNull();
+    expect(loadConfig({ GEMINI_THINKING_LEVEL: 'Low' }).thinking).toEqual({ thinkingLevel: 'low' });
+    expect(loadConfig({ GEMINI_THINKING_BUDGET: '0' }).thinking).toEqual({ thinkingBudget: 0 });
+    expect(
+      loadConfig({ GEMINI_THINKING_LEVEL: 'bogus', GEMINI_THINKING_BUDGET: '-1' }).thinking,
+    ).toBeNull();
+  });
+
   it('loads configuration with safe defaults', () => {
     expect(loadConfig({})).toMatchObject({
       apiKey: null,
@@ -180,5 +191,25 @@ describe('rate limiter and config', () => {
       timeoutMs: 20000,
     });
     expect(loadConfig({ GEMINI_API_KEY: '   ' }).apiKey).toBeNull();
+  });
+});
+
+describe('GET /api/health', () => {
+  const get = () => new Request('http://localhost/api/health');
+
+  it('reports configuration without secrets and forbids caching', async () => {
+    const response = handleHealth(get(), deps());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      status: 'ok',
+      ai: { configured: true, model: 'test-model', lastCall: null, lastFailure: null },
+    });
+  });
+
+  it('is rate limited', async () => {
+    const limited = deps({ limiter: createRateLimiter(1) });
+    expect(handleHealth(get(), limited).status).toBe(200);
+    expect(handleHealth(get(), limited).status).toBe(429);
   });
 });

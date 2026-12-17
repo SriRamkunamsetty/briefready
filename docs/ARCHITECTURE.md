@@ -13,16 +13,21 @@ flowchart LR
   H --> I[Brief from Confirmed only]
   H --> J[Questions, prioritised]
   K[Client reply] --> L[AI proposes, code verifies] --> M[User accepts or rejects] --> I
+  N[Revised request] --> O[Same analysis] --> P[Diff: added, dropped, changed]
 ```
+
+Before anything is sent, the privacy shield masks contact details in the browser and restores them in the
+result. Contradictions and product references come from the rule layer (`conflicts.ts`, `references.ts`) and
+can only lower a label.
 
 ## Layers
 
-| Folder       | Contents                                                                                                                                                            | Rules                                                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/domain` | All decision logic: normalising, quote verifier, number provenance, vague-term lexicon, decision patterns, reconciler, brief builder, reply loop, highlight builder | Pure functions. No React, no Next.js, no network. Enforced by ESLint (`no-restricted-imports`). Runs in the browser (rules-only mode) and on the server. |
-| `src/server` | Gemini client (plain `fetch`), prompts, rate limiter, orchestration, request handlers                                                                               | Depends on `domain`. The model is behind a `ModelClient` interface, so tests inject fakes.                                                               |
-| `src/ui`     | React components                                                                                                                                                    | Depends on `domain`; never on `server`.                                                                                                                  |
-| `src/app`    | Next.js pages and `/api/analyze`, `/api/reply`                                                                                                                      | Thin: wire handlers to real dependencies.                                                                                                                |
+| Folder       | Contents                                                                                                                                                                                                                                                                 | Rules                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain` | All decision logic: normalising, quote verifier, number provenance, vague-term lexicon, decision patterns, reconciler, contradiction and product-reference detectors, privacy shield, scope-change diff, readiness verdict, brief builder, reply loop, highlight builder | Pure functions. No React, no Next.js, no network. Enforced by ESLint (`no-restricted-imports`). Runs in the browser (rules-only mode) and on the server. |
+| `src/server` | Gemini client (plain `fetch`), prompts, rate limiter, orchestration, request handlers                                                                                                                                                                                    | Depends on `domain`. The model is behind a `ModelClient` interface, so tests inject fakes.                                                               |
+| `src/ui`     | React components, grouped by screen: `landing`, `workspace`, `evidence`, `brief`, `questions`, `client-reply`, `changes`, plus shared `components` and `animations`                                                                                                      | Depends on `domain`; never on `server`.                                                                                                                  |
+| `src/app`    | Next.js pages and `/api/analyze`, `/api/reply`, `/api/health`                                                                                                                                                                                                            | Thin: wire handlers to real dependencies.                                                                                                                |
 
 ## Why the labels can be trusted
 

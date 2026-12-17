@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { buildBrief } from './brief';
 import { buildAnalysis } from './analysis';
 import { EXAMPLE_MODEL_OUTPUT, EXAMPLE_REQUEST } from './fixtures';
-import { applyProposal, buildProposals, type OpenField } from './reply';
+import {
+  applyProposal,
+  buildProposals,
+  reviewReplyWithRules,
+  ruleProposals,
+  type OpenField,
+} from './reply';
+import type { Notice } from './analysis';
 import type { ModelReplyOutput } from './schema';
 
 const open: OpenField[] = [
@@ -144,5 +151,66 @@ describe('applyProposal', () => {
     });
     expect(next.find((f) => f.id === 'budget')?.provenance).toBe('tbc');
     expect(fields.find((f) => f.id === 'deadline')?.value).toBeNull();
+  });
+});
+
+describe('the reply loop without an AI', () => {
+  const notice: Notice = { code: 'rules-only', level: 'info', message: 'rules' };
+
+  it('proposes the client’s own sentence, word for word, for fields the rules recognise', () => {
+    const text = 'Thanks! We need it by 20 December. The budget is Rs 40,000. Looks good.';
+    const result = reviewReplyWithRules(text, open, EXAMPLE_REQUEST, notice);
+    expect(result.proposals.map((p) => [p.fieldId, p.value, p.quote])).toEqual([
+      ['deadline', 'We need it by 20 December', 'We need it by 20 December'],
+      ['budget', 'The budget is Rs 40,000', 'The budget is Rs 40,000'],
+    ]);
+    expect(result.proposals.every((p) => p.corroborated)).toBe(true);
+    expect(result.notices).toEqual([notice]);
+  });
+
+  it('never proposes for a field the rules cannot recognise', () => {
+    const { model } = ruleProposals('Make it look elegant and warm.', open);
+    expect(model.proposals).toEqual([]);
+  });
+
+  it('lists a negated or question sentence as unresolved instead of proposing it', () => {
+    const openFeatures: OpenField[] = [{ id: 'features', label: 'Features' }];
+    const negated = reviewReplyWithRules(
+      'We do not want login.',
+      openFeatures,
+      EXAMPLE_REQUEST,
+      notice,
+    );
+    expect(negated.proposals).toEqual([]);
+    expect(negated.unresolved[0].reason).toMatch(/negation/);
+    const asked = reviewReplyWithRules(
+      'Can we have payments?',
+      openFeatures,
+      EXAMPLE_REQUEST,
+      notice,
+    );
+    expect(asked.proposals).toEqual([]);
+    expect(asked.unresolved[0].reason).toMatch(/question/);
+  });
+
+  it('keeps the vagueness check: a hedged sentence is refused', () => {
+    const result = reviewReplyWithRules(
+      'Maybe by 20 December, not sure.',
+      [{ id: 'deadline', label: 'Deadline' }],
+      EXAMPLE_REQUEST,
+      notice,
+    );
+    expect(result.proposals).toEqual([]);
+  });
+
+  it('skips sentences that are too long to quote and uses a later one', () => {
+    const long = `${'word '.repeat(60)}by Friday.`;
+    const result = reviewReplyWithRules(
+      `${long} Delivery is by 20 December.`,
+      [{ id: 'deadline', label: 'Deadline' }],
+      EXAMPLE_REQUEST,
+      notice,
+    );
+    expect(result.proposals.map((p) => p.quote)).toEqual(['Delivery is by 20 December']);
   });
 });
