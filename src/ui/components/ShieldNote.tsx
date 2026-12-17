@@ -32,7 +32,7 @@ export function ShieldNote({ sent, subject }: { sent: SentCopy; subject: 'reques
       <details>
         <summary className="cursor-pointer font-semibold">See exactly what the AI received</summary>
         <pre
-          className="mt-2 max-h-60 overflow-auto rounded-lg bg-[var(--muted-bg)] p-3 text-xs leading-6 whitespace-pre-wrap"
+          className="mt-2 max-h-60 overflow-auto rounded-lg bg-[var(--surface-muted)] p-3 text-xs leading-6 whitespace-pre-wrap"
           data-testid="sent-copy"
         >
           {sent.text}

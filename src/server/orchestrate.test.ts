@@ -44,9 +44,13 @@ describe('parseModelJson', () => {
 });
 
 describe('JSON schemas sent to the model', () => {
-  it('omit the meta-schema URL and put sourceQuote before label', () => {
+  it('omit the meta-schema URL and state-heavy bounds, and put sourceQuote before label', () => {
     expect(ANALYZE_JSON_SCHEMA).not.toHaveProperty('$schema');
     expect(REPLY_JSON_SCHEMA).not.toHaveProperty('$schema');
+    const serialized = JSON.stringify(ANALYZE_JSON_SCHEMA);
+    for (const key of ['minLength', 'maxLength', 'minItems', 'maxItems', 'additionalProperties']) {
+      expect(serialized).not.toContain(`"${key}"`);
+    }
     const items = (
       ANALYZE_JSON_SCHEMA.properties as Record<string, { items: { properties: object } }>
     ).items;
@@ -127,6 +131,13 @@ describe('runAnalysis', () => {
     };
     expect((await runAnalysis(EXAMPLE_REQUEST, fake)).mode).toBe('ai');
     expect(budgets).toEqual([undefined, 16384]);
+  });
+
+  it('retries once after a transient HTTP 503 error', async () => {
+    const fake = client(new ModelError('http', 'unavailable', 503), GOOD);
+    const analysis = await runAnalysis(EXAMPLE_REQUEST, fake);
+    expect(analysis.mode).toBe('ai');
+    expect(fake.calls).toBe(2);
   });
 
   it('falls back after two bad answers and says so', async () => {

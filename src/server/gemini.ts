@@ -146,11 +146,11 @@ export function createGeminiClient(
 
   return {
     async generateJson(args) {
-      const first: Style = working ?? 'response-format';
+      const first: Style = working ?? 'legacy';
       let response = await post(first, args);
-      // A 400 in auto mode most likely means this API version wants the other field names.
+      // A 400 in auto mode may mean this API version wants the other schema field names.
       if (response.status === 400 && config.schemaStyle === 'auto' && working === null) {
-        const second: Style = first === 'response-format' ? 'legacy' : 'response-format';
+        const second: Style = first === 'legacy' ? 'response-format' : 'legacy';
         const retry = await post(second, args);
         if (retry.ok) working = second;
         response = retry;

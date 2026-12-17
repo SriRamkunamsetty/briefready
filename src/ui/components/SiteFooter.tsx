@@ -14,10 +14,6 @@ export function SiteFooter() {
         </div>
         <div className="muted max-w-md text-sm">
           <p className="font-semibold text-ink">Built by Team SITA</p>
-          <p className="mt-1">
-            Written with an AI coding assistant (Claude) and checked by the team. The AI check at
-            runtime uses Google Gemini. Nothing you paste is stored by BriefReady.
-          </p>
           <p className="mt-3">
             <Link href="/workspace" className="underline underline-offset-4">
               Open the workspace

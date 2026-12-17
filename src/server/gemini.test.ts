@@ -133,7 +133,7 @@ describe('createGeminiClient', () => {
     await expect(client.generateJson(ARGS)).resolves.toBe('{"a":"b"}');
     const [url, init] = fetchImpl.mock.calls[0];
     expect(String(url)).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
     );
     expect(String(url)).not.toContain(KEY);
     expect(String(init?.body)).not.toContain(KEY);
@@ -154,9 +154,9 @@ describe('createGeminiClient', () => {
     const styles = fetchImpl.mock.calls.map(
       ([, init]) => JSON.parse(String(init?.body)).generationConfig,
     );
-    expect(styles[0]).toHaveProperty('responseFormat');
-    expect(styles[1]).toHaveProperty('responseJsonSchema');
-    expect(styles[2]).toHaveProperty('responseJsonSchema');
+    expect(styles[0]).toHaveProperty('responseJsonSchema');
+    expect(styles[1]).toHaveProperty('responseFormat');
+    expect(styles[2]).toHaveProperty('responseFormat');
   });
 
   it('does not switch styles when one is configured explicitly', async () => {

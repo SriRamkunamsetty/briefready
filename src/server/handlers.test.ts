@@ -168,7 +168,7 @@ describe('rate limiter and config', () => {
   it('loads configuration with safe defaults', () => {
     expect(loadConfig({})).toMatchObject({
       apiKey: null,
-      model: 'gemini-flash-latest',
+      model: 'gemini-3.1-flash-lite',
       schemaStyle: 'auto',
       rateLimitPerMinute: 20,
       timeoutMs: 20000,

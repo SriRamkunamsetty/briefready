@@ -17,11 +17,36 @@ import { failureReason } from './diagnostics';
 import { ModelError, RETRY_MAX_OUTPUT_TOKENS, type ModelClient } from './gemini';
 import { ANALYZE_SYSTEM, REPLY_SYSTEM, buildAnalyzeUser, buildReplyUser } from './prompts';
 
+const STRIPPED_SCHEMA_KEYS = new Set([
+  '$schema',
+  'minLength',
+  'maxLength',
+  'minItems',
+  'maxItems',
+  'additionalProperties',
+]);
+
+/**
+ * Strips JSON Schema length/item-count bounds that blow up Gemini's constrained-decoding
+ * state machine (`too many states for serving`). Full bounds remain enforced by Zod in
+ * {@link parseModelJson}.
+ */
+function stripSchemaBounds(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripSchemaBounds);
+  if (node !== null && typeof node === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      if (STRIPPED_SCHEMA_KEYS.has(key)) continue;
+      out[key] = stripSchemaBounds(value);
+    }
+    return out;
+  }
+  return node;
+}
+
 /** JSON Schema for the model, derived from the same Zod schema that validates the answer. */
 function jsonSchemaFor(schema: z.ZodType): Record<string, unknown> {
-  const full = z.toJSONSchema(schema) as Record<string, unknown>;
-  delete full.$schema; // Gemini does not accept the meta-schema URL.
-  return full;
+  return stripSchemaBounds(z.toJSONSchema(schema)) as Record<string, unknown>;
 }
 
 export const ANALYZE_JSON_SCHEMA = jsonSchemaFor(modelOutputSchema);
@@ -79,11 +104,14 @@ async function askModel<T>(
       raw = await client.generateJson({ ...args, maxOutputTokens });
     } catch (error) {
       // Transport failures and refusals are not retried: fall back immediately. A cut-off
-      // answer is retried once with a larger output budget, because thinking models spend
-      // part of the budget on reasoning.
-      const retryable = error instanceof ModelError && error.kind === 'truncated';
-      if (retryable && attempt === 0) {
-        maxOutputTokens = RETRY_MAX_OUTPUT_TOKENS;
+      // answer is retried once with a larger output budget, and a transient HTTP 503 is
+      // retried once after a brief pause.
+      const isTruncated = error instanceof ModelError && error.kind === 'truncated';
+      const isTransient503 =
+        error instanceof ModelError && error.kind === 'http' && error.status === 503;
+      if ((isTruncated || isTransient503) && attempt === 0) {
+        if (isTruncated) maxOutputTokens = RETRY_MAX_OUTPUT_TOKENS;
+        if (isTransient503) await new Promise((resolve) => setTimeout(resolve, 250));
         continue;
       }
       const reason = failureReason(error);

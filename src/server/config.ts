@@ -14,7 +14,7 @@ export interface ServerConfig {
   thinking: Thinking | null;
 }
 
-const DEFAULT_MODEL = 'gemini-flash-latest';
+const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const DEFAULT_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 function positiveInt(value: string | undefined, fallback: number): number {
