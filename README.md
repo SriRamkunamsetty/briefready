@@ -8,7 +8,7 @@ BriefReady reads a single project request and labels every point **Confirmed**, 
 confirmed details only (everything else reads _To be confirmed_), and prepares a short prioritised list of
 questions to send back. Built for the BriefReady (Project Brief Review) challenge by **Team SITA**.
 
-Live demo: _add your Vercel URL here after deploying_ · Docs: [Architecture](docs/ARCHITECTURE.md) ·
+Live demo: [briefready-two-zeta.vercel.app](https://briefready-two-zeta.vercel.app/) · Docs: [Architecture](docs/ARCHITECTURE.md) ·
 [Security and privacy](docs/SECURITY.md)
 
 ## Vertical and problem
@@ -36,6 +36,40 @@ decide quickly what to build and what to ask first.
 | Short prioritised list of client questions to copy                              | `buildQuestions`, `src/ui/questions/QuestionsPanel.tsx`       |
 | Edit and copy                                                                   | editable fields, copy as text / Markdown / chat message       |
 | No integrations required                                                        | none; no accounts, no database                                |
+
+## Screenshots
+
+### Landing & Live Rule Preview
+
+![Landing page with live rule-check preview](docs/screenshots/01-landing.png)
+
+### Workspace Input & Live Privacy Shield
+
+![Workspace input with live Privacy Shield detection](docs/screenshots/02-workspace-input.png)
+
+### Evidence, Highlighted Request & Privacy Shield Disclosure
+
+![Evidence tab with Privacy Shield masked payload and restored highlights](docs/screenshots/03-evidence-and-shield.png)
+
+### Contradictions & Product Reference Detection
+
+![Contradiction detector comparing conflicting budgets and product references](docs/screenshots/08-contradictions.png)
+
+### Editable Draft Brief (Confirmed Only)
+
+![Editable brief showing provenance badges and To be confirmed fields](docs/screenshots/04-brief-editor.png)
+
+### Prioritised Client Questions
+
+![Prioritised questions list ready to copy](docs/screenshots/05-questions.png)
+
+### Client Reply Loop (Approve or Reject Proposals)
+
+![Client reply tab with accepted and pending proposals](docs/screenshots/06-client-reply.png)
+
+### Scope-Change Tracking
+
+![Changes tab highlighting added scope and scope-creep alert](docs/screenshots/07-scope-changes.png)
 
 ## The three improvements
 
